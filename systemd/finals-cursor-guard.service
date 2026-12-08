@@ -1,0 +1,17 @@
+[Unit]
+Description=Bring the pointer back if it escapes a covered game's monitor during play
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/finals-cursor-guard
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=5s
+CPUWeight=800
+MemoryMax=64M
+TasksMax=8
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

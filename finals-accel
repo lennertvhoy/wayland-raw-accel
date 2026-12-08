@@ -1,0 +1,2794 @@
+#!/usr/bin/env python3
+"""finals-accel: speed-dependent mouse gain for THE FINALS (wraps the accel-proxy evdev proxy).
+
+The proxy only exists while the game runs (`watch`, run by finals-mouse-accel.service). While it
+runs, the curve applies only when the game window has focus; everywhere else the mouse is 1:1.
+"""
+import argparse
+import datetime
+import json
+import math
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = Path.home()
+ROOT = Path(__file__).resolve().parent
+BIN = HOME / '.local/share/finals-mouse-accel/accel-proxy'
+CONFIG = HOME / '.config/finals-mouse-accel/config'
+STATE = HOME / '.local/state/finals-mouse-accel'
+PIDFILE = STATE / 'proxy.pid'
+STATS = STATE / 'stats.json'
+UNIT = 'finals-mouse-accel.service'
+UNIT_DIR = HOME / '.config/systemd/user'
+# Steam apps that get the curve: THE FINALS, the Aimcademy aim trainer and Borderlands 4 (same mouse, same curve; the
+# config's focus_class lists their window classes). The cursor guard and SnapKey stay THE FINALS-only.
+APP_ARGS = (b'AppId=2073850', b'AppId=2646660', b'AppId=1285190', b'AppId=1422450')
+EVENT = struct.Struct('llHHi')
+PRESETS = {
+    'mild': {'curve': 'classic', 'base': 1.0, 'offset_cm_s': 35, 'ramp_cm_s': 45, 'cap': 1.3},
+    'standard': {'curve': 'classic', 'base': 1.0, 'offset_cm_s': 30, 'ramp_cm_s': 40, 'cap': 1.5},
+    'strong': {'curve': 'classic', 'base': 1.0, 'offset_cm_s': 25, 'ramp_cm_s': 35, 'cap': 1.8},
+    # finer slow aim, flicks still reach ~1.6x the old speed
+    'precision': {'curve': 'classic', 'base': 0.85, 'offset_cm_s': 30, 'ramp_cm_s': 40, 'cap': 1.9},
+    # the feel of the very first curve, which ran at an assumed 800 dpi on a 2600 dpi mouse (3.25x too early):
+    # 1:1 to ~9 cm/s, x1.27 at 20, x1.47 at 30, x1.5 above. Correct for a 2600 dpi mouse only.
+    'boost': {'curve': 'classic', 'base': 1.0, 'offset_cm_s': 9.2, 'ramp_cm_s': 12.3, 'cap': 1.5},
+    # tuned for a wrist-only player: slow end x0.73 (recoil control), x1.44 by 30 cm/s, ~x1.9 for fast flicks.
+    # First guess; refine the pivot from `finals-accel speeds` after a session.
+    # Point-defined curves (monotone spline in ln-speed; speeds are real cm/s at the configured DPI). Both keep gain
+    # exactly flat at x0.72 through the recoil-control band, climb at an even rate with rounded ends, and flatten at a cap.
+    # ramp: your 20-30 cm/s feel unchanged, x1.9-2.2 at flick speeds (40-60), steepest climb 1.03 per e-fold.
+    'ramp': {'curve': 'table', 'base': 1.0, 'points': [
+        (3, 0.720), (9, 0.720), (10.7, 0.749), (12.7, 0.834), (15.2, 0.976), (18, 1.144), (21.5, 1.311),
+        (25.6, 1.479), (30.4, 1.646), (36.2, 1.814), (43.1, 1.978), (51.3, 2.112), (61, 2.210), (72.6, 2.273),
+        (86.4, 2.299), (102.8, 2.300), (108, 2.300)]},
+    # ramp-turn: the same flat x0.72 floor, with the climb placed in the typical flick band (30-50 cm/s):
+    # about +6-10% over `ramp` from 15 to 60 cm/s, cap x2.35 reached at 70. Steeper (about 1.2).
+    'ramp-turn': {'curve': 'table', 'base': 1.0, 'points': [
+        (3, 0.720), (9, 0.720), (10.7, 0.757), (12.7, 0.869), (15.2, 1.047), (18, 1.237),
+        (21.5, 1.426), (25.6, 1.615), (30.4, 1.805), (36.2, 1.994), (43.1, 2.157), (51.3, 2.270),
+        (61, 2.334), (70, 2.350), (84, 2.350)]},
+    # ramp-smooth: same flat floor, gentlest climb (steepest 0.80, no steeper than the old wrist curve), flicks x1.9-2.0.
+    'ramp-smooth': {'curve': 'table', 'base': 1.0, 'points': [
+        (3, 0.720), (8, 0.720), (9.5, 0.744), (11.3, 0.815), (13.5, 0.932), (16, 1.064), (19.1, 1.196), (22.7, 1.328),
+        (27, 1.460), (32.2, 1.592), (38.3, 1.724), (45.6, 1.856), (54.2, 1.972), (64.5, 2.059), (76.8, 2.117),
+        (91.4, 2.146), (108.7, 2.150), (120, 2.150)]},
+    'wrist': {'curve': 'sync', 'base': 1.19, 'sync_cm_s': 22, 'motivity': 1.65, 'gamma': 1.3, 'smooth': 0.5},
+    # Synchronous ("motivity") family: pivot at sync_cm_s, slower below, faster above
+    'sync-mild': {'curve': 'sync', 'base': 1.0, 'sync_cm_s': 35, 'motivity': 1.25, 'gamma': 1.0, 'smooth': 0.5},
+    'sync': {'curve': 'sync', 'base': 1.0, 'sync_cm_s': 35, 'motivity': 1.4, 'gamma': 1.0, 'smooth': 0.5},
+    'sync-strong': {'curve': 'sync', 'base': 1.0, 'sync_cm_s': 35, 'motivity': 1.7, 'gamma': 1.0, 'smooth': 0.5},
+}
+SETTABLE = ('curve', 'base', 'offset_cm_s', 'ramp_cm_s', 'cap', 'sync_cm_s', 'motivity', 'gamma', 'smooth',
+            'window_ms', 'dpi', 'mode', 'focus_class', 'y_boost', 'y_up_boost', 'y_boost_from_cm_s', 'y_boost_to_cm_s',
+            'y_up_from_cm_s', 'y_up_to_cm_s', 'x_left_boost', 'x_left_from_cm_s', 'x_left_to_cm_s',
+            'x_right_boost', 'x_right_from_cm_s', 'x_right_to_cm_s', 'y_follow', 'y_down_follow')
+# A preset defines the whole feel, so it also resets the vertical boost unless it sets one.
+VERTICAL_DEFAULTS = {'y_boost': 1.0, 'y_up_boost': 1.0, 'y_boost_from_cm_s': 12, 'y_boost_to_cm_s': 45,
+                     'y_up_from_cm_s': 12, 'y_up_to_cm_s': 45}
+# The four directions: each has an extra gain (boost) that ramps in on that direction's own component speed.
+DIRECTIONS = ('left', 'right', 'up', 'down')
+DIRECTION_KEYS = {'left': ('x_left_boost', 'x_left_from_cm_s', 'x_left_to_cm_s'),
+                  'right': ('x_right_boost', 'x_right_from_cm_s', 'x_right_to_cm_s'),
+                  'up': ('y_up_boost', 'y_up_from_cm_s', 'y_up_to_cm_s'),
+                  'down': ('y_boost', 'y_boost_from_cm_s', 'y_boost_to_cm_s')}
+DIRECTION_DEFAULTS = {**VERTICAL_DEFAULTS, 'y_follow': 1.0, 'y_down_follow': 1.0, 'x_left_boost': 1.0, 'x_left_from_cm_s': 12, 'x_left_to_cm_s': 45,
+                      'x_right_boost': 1.0, 'x_right_from_cm_s': 12, 'x_right_to_cm_s': 45}
+running = True
+
+
+# ramp-turn plus a vertical-only extra gain keyed on the VERTICAL component's own speed. From recorded match data:
+# 89% of vertical movement is under 6 cm/s, only 1.6% above 13, versus 90% under 25 cm/s horizontally, so
+# the wrist's vertical effort sits on the curve's floor. Down (mostly the recoil pull) stays flat to 5 cm/s, then rises to
+# +30% by 18 cm/s; up (the wrist's weak direction) starts at 2.5 cm/s and reaches +80% by 14 cm/s. First guess from the
+# data, tune with `finals-accel set y_up_boost ...`.
+PRESETS['ramp-turn-v'] = {**PRESETS['ramp-turn'], 'y_boost': 1.3, 'y_boost_from_cm_s': 5, 'y_boost_to_cm_s': 18,
+                          'y_up_boost': 1.8, 'y_up_from_cm_s': 2.5, 'y_up_to_cm_s': 14}
+
+
+# ramp-sens2: built from a low-sensitivity experiment: in-game sens 2 (down from 5) made recoil control and fine
+# aim far better but flicks too hard, while flicks felt right at 4-5. So keep the in-game sens at 2.0 and let the hand speed choose:
+# gain = ramp-turn gain x (1 + 1.25 x s(speed)), s a smoothstep in ln-speed from 0 at 10 cm/s to 1 at 40 cm/s. Below 10 cm/s that is
+# exactly the curve tested at sens 2 (x0.72 flat to 9 cm/s); from 40 cm/s up it is 2.25 x ramp-turn, i.e. the sens-4.5 flick feel (x5.29
+# at the cap). The table holds gain / base because a point may not exceed x4; base 1.5 scales it back. Up/down extras are unchanged.
+PRESETS['ramp-sens2'] = {'curve': 'table', 'base': 1.5, 'points': [
+        (3, 0.480), (9, 0.480), (10.7, 0.509), (12.7, 0.636), (14, 0.758), (15.2, 0.889), (16.5, 1.041), (18, 1.223),
+        (19.6, 1.415), (21.5, 1.637), (23.5, 1.866), (25.6, 2.094), (28, 2.336), (30.4, 2.554), (33, 2.761),
+        (36.2, 2.966), (43.1, 3.236), (51.3, 3.405), (61, 3.501), (70, 3.525), (84, 3.525)],
+                         'y_boost': 1.6, 'y_boost_from_cm_s': 9.0, 'y_boost_to_cm_s': 13.5,
+                         'y_up_boost': 1.8, 'y_up_from_cm_s': 2.5, 'y_up_to_cm_s': 14}
+
+
+# Sideways curves (at in-game sens 2: close range darts, slow mid/long-range tracking runs out of pad, flicks fine).
+# Written as `x_point` lines (the proxy's own table for REL_X; vertical keeps the main curve). Values are the
+# whole sideways gain (effective sens = in-game sens x gain), designed by design-sideways.py as a linear program:
+# identical to 3 cm/s (micro-aim) and from 45 cm/s (flicks), never hotter from 16 to 45 cm/s, at least
+# lift x baseline from 5 to 13 cm/s, one-hump slope, and the steepest log-slope from 10 to 50 cm/s minimised: 1.5 instead of 2.04 at
+# 15.7 cm/s, so a 10% hand-speed wobble changes crosshair speed by 25% instead of 30%. The part from 16 cm/s up is the same for every
+# lift; more than 1.2 is infeasible without making 16 cm/s hotter. Ratios to baseline: 1.2 = x1.20-1.27 at 5-12 cm/s,
+# x0.88-0.91 at 20-30; 1.1 = x1.07-1.17; 1.0 = x1.04-1.08 (steadiness only).
+#
+# 1.3 is NOT a 1.3x lift of that family: it is a redesign addressing mousepad travel and flick snappiness.
+# Measured on recorded gameplay: 130 m of hand travel in ~17 min of movement, 8.8 m net to the right, right-side lifts twice
+# the left ones, and 74% of the distance horizontal. The baseline sideways gain was x0.65-1.05 below 13 cm/s and then climbed with
+# a log-slope of ~1.48, so the working band (10-30 cm/s, 48% of distance, 43% of bursts) ran at a low gain, and a 32-55 cm/s
+# flick scale barely touched typical bursts. The redesign raises the working band by x1.2-1.34 and flattens the climb (steepest
+# log-slope 1.30 instead of 1.54): a 20-degree flick costs 21% less time and 24% less hand travel, and the same screen work needs
+# 8% less travel. The vertical table is untouched, so the recoil band (2-9 cm/s) keeps its gain exactly.
+SIDEWAYS = {
+    1.0: [(3, 0.6486), (4.13, 0.6762), (5.92, 0.7148), (7.53, 0.7715), (9.19, 0.8287), (10.79, 0.9376), (14.86, 1.4780), (16.1, 1.6673),
+          (18.15, 1.9966), (22.17, 2.6975), (27.08, 3.6445), (30.53, 4.3647), (38.81, 5.9729), (43.76, 6.4912), (70, 7.0487)],
+    1.1: [(3, 0.6486), (3.66, 0.6774), (4.85, 0.7324), (7.23, 0.8181), (9.57, 0.8904), (10.79, 0.9719), (13.18, 1.2592), (18.89, 2.1442),
+          (22.17, 2.7170), (27.08, 3.6524), (30.53, 4.3610), (38.81, 5.9684), (43.76, 6.4909), (70, 7.0487)],
+    1.2: [(3, 0.6486), (3.66, 0.6858), (4.85, 0.7667), (6.95, 0.8842), (9.57, 1.0173), (10.37, 1.0889), (12.17, 1.2603), (14.28, 1.4600),
+          (15.47, 1.6020), (17.44, 1.9053), (22.17, 2.7170), (27.08, 3.6523), (30.53, 4.3609), (38.81, 5.9683), (43.76, 6.4909), (70, 7.0487)],
+    1.3: [(3, 0.6486), (3.66, 0.6858), (4.85, 0.7906), (8.48, 1.1325), (10.74, 1.4204), (13.71, 1.8501), (15.43, 2.1407),
+          (20.65, 3.0981), (23.24, 3.6063), (31.6, 5.2791), (40.02, 7.0360), (42.96, 7.5003), (70, 9.38)],
+}
+SIDEWAYS_DEFAULT = 1.2
+# What each design is, for the command's own output. The 1.0-1.2 designs are lifts of the initial LP family.
+SIDEWAYS_NOTE = {
+    1.0: 'slow tracking 5-13 cm/s, steadier close range',
+    1.1: 'slow tracking 5-13 cm/s, steadier close range',
+    1.2: 'slow tracking 5-13 cm/s, steadier close range',
+    1.3: 'flatter and hotter through the main working band (10-30 cm/s)',
+}
+# Flick scale on top of a stored design: x flick fades in from
+# 32 to 55 cm/s (smoothstep in ln-speed). Starting lower costs steadiness where turns start: a 30-50 fade for x1.1 lifts the
+# steepest slope 1.50 -> 1.65, 32-55 -> 1.55 (the design limit), so below 32 cm/s nothing moves and 40/45 cm/s get +4/+7%.
+SIDEWAYS_FLICK_RAMP = (32.0, 55.0)
+SIDEWAYS_FLICK_KNOTS = (33, 36, 41, 47, 52, 58, 64)
+
+
+def sc(*args, check=False):
+    return subprocess.run(['systemctl', '--user', *args], capture_output=True, text=True, check=check)
+
+
+def game_running():
+    try:
+        entries = list(os.scandir('/proc'))
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = Path(entry.path, 'cmdline').read_bytes()[:8192].split(b'\0')
+        except OSError:
+            continue
+        if b'SteamLaunch' in argv and any(app in argv for app in APP_ARGS):
+            return True
+    return False
+
+
+def hypr_signature():
+    """Signature of the live Hyprland session (a nested agent desktop may exist too)."""
+    wanted = os.environ.get('WAYLAND_DISPLAY', 'wayland-1')
+    try:
+        out = subprocess.run(['hyprctl', '-j', 'instances'], capture_output=True, text=True, timeout=5).stdout
+        instances = json.loads(out)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        instances = []
+    for inst in instances:
+        if inst.get('wl_socket') == wanted:
+            return inst.get('instance')
+    return os.environ.get('HYPRLAND_INSTANCE_SIGNATURE')
+
+
+def proxy_pid():
+    try:
+        pid = int(PIDFILE.read_text())
+        os.kill(pid, 0)
+        if Path(f'/proc/{pid}/comm').read_text().strip() == 'accel-proxy':
+            return pid
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def read_config():
+    lines = CONFIG.read_text().splitlines() if CONFIG.exists() else []
+    values = {}
+    for line in lines:
+        line = line.split('#', 1)[0].strip()
+        if '=' in line:
+            key, val = (part.strip() for part in line.split('=', 1))
+            values.setdefault(key, []).append(val)
+    return lines, values
+
+
+def write_config(lines):
+    """Validate with the proxy itself, then replace atomically. Returns an error string or None."""
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile('w', dir=CONFIG.parent, prefix='.config.', delete=False) as tmp:
+        tmp.write('\n'.join(lines) + '\n')
+    check = subprocess.run([str(BIN), '--config', tmp.name, '--check'], capture_output=True, text=True)
+    if check.returncode != 0:
+        os.unlink(tmp.name)
+        return check.stderr.strip() or 'config rejected'
+    if CONFIG.exists():
+        (STATE).mkdir(parents=True, exist_ok=True)
+        (STATE / 'config.prev').write_text(CONFIG.read_text())
+    os.replace(tmp.name, CONFIG)
+    return None
+
+
+class TestConfig:
+    """The live config while a test or drill swaps curves in it. It writes only while the file still holds what it last left there:
+    once anything else has changed the config, it never touches it again, so its restore cannot put back a stale copy. (2026-10-20:
+    an armed tracktest sat idle for its 1 h timeout, then 'restored' the copy it took at start over a curve fix made meanwhile.)"""
+
+    def __init__(self):
+        self.live = read_config()[0]
+        self.expected = self.live
+        self.foreign = False
+
+    def write(self, lines):
+        """write_config(lines) with that check; None on success, an error string otherwise."""
+        current = read_config()[0]
+        if self.foreign or current != self.expected:
+            if not self.foreign:
+                print('the live config was changed by something else during this test: leaving it alone from now on',
+                      file=sys.stderr, flush=True)
+            self.foreign = True
+            return 'config changed elsewhere'
+        err = write_config(lines)
+        if err is None:
+            self.expected = list(lines)
+        return err
+
+
+def edited_lines(lines, updates, points=None, note=None, xpoints=None, xnote=None):
+    """Config lines with keys updated; with points (a list of (cm/s, gain)) also every `point =` line replaced; with note, the `# tune:`
+    comment. xpoints / xnote do the same for the sideways table (`x_point =`) and its `# sideways:` comment; [] / '' removes them."""
+    lines = list(lines)
+    if note is not None:
+        lines = [line for line in lines if not line.startswith('# tune:')] + [f'# tune: {note}']
+    if points is not None:
+        lines = [line for line in lines if not re.match(r'^\s*point\s*=', line)]
+        lines += [f'point = {v:g} {g:.3f}' for v, g in points]
+    if xnote is not None:
+        lines = [line for line in lines if not line.startswith('# sideways:')] + ([f'# sideways: {xnote}'] if xnote else [])
+    if xpoints is not None:
+        lines = [line for line in lines if not re.match(r'^\s*x_point\s*=', line)]
+        lines += [f'x_point = {v:g} {g:.4f}' for v, g in xpoints]
+    for key, value in updates.items():
+        pattern = re.compile(r'^\s*' + re.escape(key) + r'\s*=')
+        for i, line in enumerate(lines):
+            if pattern.match(line):
+                lines[i] = f'{key} = {value}'
+                break
+        else:
+            lines.append(f'{key} = {value}')
+    return lines
+
+
+def freeze_path():
+    """The freeze file sits next to the config; derived at call time so a test that moves CONFIG never sees the live one."""
+    return CONFIG.parent / 'freeze'
+
+
+def freeze_state(today=None):
+    """The freeze in force as {until, since, reason}, or None when the curve may change. It ends at the start of its `until`
+    day; an unreadable date keeps it in force (until None) until `freeze --off`."""
+    path = freeze_path()
+    if not path.exists():
+        return None
+    fields = {}
+    for line in path.read_text().splitlines():
+        if '=' in line:
+            key, val = (part.strip() for part in line.split('=', 1))
+            fields[key] = val
+    try:
+        until = datetime.date.fromisoformat(fields.get('until', ''))
+    except ValueError:
+        until = None
+    if until is not None and (today or datetime.date.today()) >= until:
+        return None
+    return {'until': until, 'since': fields.get('since', '?'), 'reason': fields.get('reason', '')}
+
+
+def freeze_line(today=None):
+    state = freeze_state(today)
+    if state is None:
+        if freeze_path().exists():
+            return 'freeze       ended: time for review; clear it with `finals-accel freeze --off`'
+        return 'freeze       none (curve changes allowed)'
+    if state['until'] is None:
+        return f'freeze       curve frozen since {state["since"]} until lifted; curve changes are refused'
+    days = (state['until'] - (today or datetime.date.today())).days
+    return (f'freeze       curve frozen until {state["until"]} ({days} day{"s" if days != 1 else ""} left, since '
+            f'{state["since"]}); curve changes are refused')
+
+
+def set_keys(updates, points=None, note=None, xpoints=None, xnote=None, hardware=False):
+    """Apply edited_lines() to the live config (validated by the proxy, atomic), then hot-reload a running proxy.
+    A freeze refuses it, except for hardware=True: a DPI correction makes the config match the mouse, it does not reshape the curve.
+    Tests and drills switch curves through TestConfig.write() and restore the live one, so a freeze leaves them working."""
+    frozen = None if hardware else freeze_state()
+    if frozen:
+        until = frozen['until'] or 'it is lifted'
+        print(f'refused, nothing changed: the curve is frozen until {until} (since {frozen["since"]}).', file=sys.stderr)
+        if frozen['reason']:
+            print(f'  why: {frozen["reason"]}', file=sys.stderr)
+        print('  change it anyway: `finals-accel freeze --off`, then run this command again\n'
+              '  mouse back to normal right now: `finals-accel off`', file=sys.stderr)
+        return 3
+    lines = edited_lines(read_config()[0], updates, points, note, xpoints, xnote)
+    err = write_config(lines)
+    if err:
+        print(f'refused, config unchanged: {err}', file=sys.stderr)
+        return 1
+    pid = proxy_pid()
+    if pid:
+        os.kill(pid, signal.SIGUSR1)
+        print('saved and reloaded in the running proxy')
+    else:
+        print('saved (proxy not running; it applies at next game start)')
+    return 0
+
+
+# ----------------------------------------------------------------------------- watch
+
+SNAPS = STATE / 'snapshots'
+SNAP_EVERY_S, SNAP_KEEP_S = 60, 3 * 86400
+
+
+def snapshot(pid, last_frames):
+    """Ask the proxy for its counters and keep a timestamped copy when they moved, so any match can be cut out later
+    (`finals-accel match`). Returns the frame total seen. The counters are per proxy run, so the pid goes into the copy."""
+    before = STATS.stat().st_mtime if STATS.exists() else 0
+    try:
+        os.kill(pid, signal.SIGUSR2)
+    except OSError:
+        return last_frames
+    for _ in range(20):
+        time.sleep(0.05)
+        if STATS.exists() and STATS.stat().st_mtime > before:
+            break
+    else:
+        return last_frames
+    try:
+        stats = json.loads(STATS.read_text())
+    except (OSError, ValueError):
+        return last_frames
+    frames = sum(dev.get('frames', 0) for dev in stats.get('devices', []))
+    if frames != last_frames:
+        SNAPS.mkdir(parents=True, exist_ok=True)
+        now = time.time()
+        (SNAPS / f'{int(now)}.json').write_text(json.dumps({'unix': now, 'pid': pid, 'stats': stats}))
+        for old in SNAPS.glob('*.json'):
+            if old.stem.isdigit() and now - int(old.stem) > SNAP_KEEP_S:
+                old.unlink(missing_ok=True)
+    return frames
+
+
+def watch(_args):
+    global running
+    STATE.mkdir(parents=True, exist_ok=True)
+    child, exits = None, []
+    last_snap, snap_frames = time.time(), None
+
+    def stop_child():
+        nonlocal child
+        if child and child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(5)
+            except subprocess.TimeoutExpired:
+                child.kill()  # the kernel releases the grab either way
+                child.wait()
+        child = None
+        PIDFILE.unlink(missing_ok=True)
+
+    def stop(_sig, _frame):
+        global running
+        running = False
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    print('watching for THE FINALS (app 2073850), Aimcademy (app 2646660), Borderlands 4 (app 1285190) and Deadlock (app 1422450)', flush=True)
+    gave_up = False
+    while running:
+        playing = game_running()
+        if child and child.poll() is not None:
+            exits = [t for t in exits if time.time() - t < 60] + [time.time()]
+            print(f'proxy exited with status {child.returncode}', flush=True)
+            child = None
+            PIDFILE.unlink(missing_ok=True)
+            if len(exits) >= 4:
+                gave_up = True
+                print('proxy keeps failing; leaving the mouse on its normal path until the game restarts', flush=True)
+        if playing and child is None and not gave_up and BIN.exists():
+            env = dict(os.environ)
+            sig = hypr_signature()
+            if sig:
+                env['HYPRLAND_INSTANCE_SIGNATURE'] = sig
+            child = subprocess.Popen([str(BIN), '--config', str(CONFIG)], env=env)
+            PIDFILE.write_text(str(child.pid))
+            print(f'game running: proxy started (pid {child.pid})', flush=True)
+            last_snap, snap_frames = time.time(), None
+        elif not playing:
+            if child:
+                print('game exited: stopping proxy', flush=True)
+                stop_child()
+            gave_up, exits = False, []
+        if child and playing and time.time() - last_snap >= SNAP_EVERY_S:
+            last_snap = time.time()
+            snap_frames = snapshot(child.pid, snap_frames)
+        for _ in range(20):
+            if not running:
+                break
+            time.sleep(0.1)
+    stop_child()
+    return 0
+
+
+# ----------------------------------------------------------------------------- inspect
+
+def load_stats():
+    pid = proxy_pid()
+    if not pid:
+        return None
+    before = STATS.stat().st_mtime if STATS.exists() else 0
+    os.kill(pid, signal.SIGUSR2)
+    for _ in range(20):
+        time.sleep(0.05)
+        if STATS.exists() and STATS.stat().st_mtime > before:
+            break
+    try:
+        return json.loads(STATS.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def status(_args):
+    _, cfg = read_config()
+    first = lambda k, d='?': (cfg.get(k) or [d])[0]  # noqa: E731
+    active = sc('is-active', UNIT).stdout.strip()
+    enabled = sc('is-enabled', UNIT).stdout.strip()
+    print(f'service      {UNIT}: {active} ({enabled})')
+    print(f'game         {"running" if game_running() else "not running"}')
+    if first('curve', 'classic') == 'table':
+        pts = [tuple(map(float, item.split())) for item in cfg.get('point', [])]
+        if pts:
+            flat_to = max(v for v, g in pts if abs(g - pts[0][1]) < 1e-9)
+            scale = float(first('base', '1.0'))
+            print(f'curve        table: {len(pts)} points, x{pts[0][1] * scale:.2f} flat to {flat_to:g} cm/s, '
+                  f'x{pts[-1][1] * scale:.2f} cap (table x base {scale:g}), mode {first("mode", "auto")}')
+        parts = []
+        for name in DIRECTIONS:
+            boost_key, from_key, to_key = DIRECTION_KEYS[name]
+            if float(first(boost_key, '1')) != 1.0:
+                parts.append(f'{name} x{first(boost_key)} ({first(from_key, "12")}-{first(to_key, "45")} cm/s)')
+        if parts:
+            print('directions   extra gain read from each direction\'s own speed: ' + ', '.join(parts))
+        xpts = [tuple(map(float, item.split())) for item in cfg.get('x_point', [])]
+        if xpts:
+            lift = sideways_state()[1]
+            print(f'sideways     own curve ({f"design x{lift:g}" if lift else "hand-written"}, `finals-accel sideways`): '
+                  f'x{xpts[0][1] * scale:.2f} to {xpts[0][0]:g} cm/s, x{xpts[-1][1] * scale:.2f} from {xpts[-1][0]:g} cm/s; up/down use the curve above')
+        if float(first('y_follow', '1')) < 1.0:
+            print(f'vertical     base gain follows total hand speed only {100 * float(first("y_follow")):.0f}% (rest uses the vertical speed alone)')
+        if float(first('y_down_follow', '1')) < 1.0:
+            print(f'downward     base gain follows total hand speed only {100 * float(first("y_down_follow")):.0f}% on top of that '
+                  f'(recoil pulls keep their own gain while the hand tracks sideways)')
+    elif first('curve', 'classic') == 'sync':
+        print(f'curve        sync: pivot {first("sync_cm_s", "35")} cm/s  motivity {first("motivity", "1.4")}  '
+              f'gamma {first("gamma", "1.0")}  smooth {first("smooth", "0.5")}  base {first("base", "1.0")}  '
+              f'mode {first("mode", "auto")}')
+    else:
+        print(f'curve        classic: base {first("base", "1.0")}  offset {first("offset_cm_s", "30")} cm/s  '
+              f'ramp {first("ramp_cm_s", "40")} cm/s  cap x{first("cap", "1.5")}  mode {first("mode", "auto")}')
+    print(freeze_line())
+    stats = load_stats()
+    if not stats:
+        print('proxy        not running (starts with the game; mouse is on its normal path)')
+        return 0
+    print(f'proxy        pid {proxy_pid()}  curve currently {"ON" if stats["curve_active"] else "off"} '
+          f'(game window {"focused" if stats["focused"] else "not focused"})')
+    for dev in stats['devices']:
+        hist, edges = dev['age_hist'], dev['age_hist_us_lt']
+        total = sum(hist) or 1
+        acc, p99 = 0, edges[-1]
+        for count, edge in zip(hist, edges):
+            acc += count
+            if acc / total >= 0.99:
+                p99 = edge
+                break
+        ratio = dev['out_counts'] / dev['in_counts'] if dev['in_counts'] else 1.0
+        if dev.get('dpi_unset'):
+            print(f'  {dev["name"]}: DPI not set, passing through flat ({dev["frames"]} frames). '
+                  'Run: finals-accel measure --apply')
+            continue
+        if not dev['frames']:
+            print(f'  {dev["name"]} @ {dev["dpi"]:g} dpi: attached, no movement seen yet')
+            continue
+        print(f'  {dev["name"]} @ {dev["dpi"]:g} dpi: {dev["frames"]} frames, avg gain x{ratio:.3f}, '
+              f'range x{dev.get("min_gain", 0):.2f}-x{dev["max_gain"]:.2f}, event age p99 < {p99} us, '
+              f'max {dev["age_max_us"]:.0f} us')
+    return 0
+
+
+def curve(args):
+    cmd = [str(BIN), '--config', str(CONFIG), '--print-curve']
+    if args.dpi:
+        cmd += ['--dpi', str(args.dpi)]
+    out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.splitlines()
+    print(out[0].lstrip('# '))
+    print('hand speed   gain   feels like   shape (bar = gain)')
+    rows = [list(map(float, row.split())) for row in out[2:]]
+    top = max(row[1] for row in rows) or 1
+    for hand, gain, equiv, _counts in rows:
+        mark = ' <- x1.00' if abs(gain - 1.0) < 0.005 else ''
+        print(f'{hand:6.0f} cm/s  x{gain:.2f}  {equiv:7.1f} cm/s   ' + '#' * round(30 * gain / top) + mark)
+    _, cfg = read_config()
+    if cfg.get('x_point'):
+        print('(sideways movement uses its own curve, see the per-direction table)')
+    if cfg.get('x_point') or any(float((cfg.get(DIRECTION_KEYS[name][0]) or ['1'])[0]) != 1.0 for name in DIRECTIONS):
+        speeds_list = '1,2,3,4,5,6,8,10,12,14,18,25,40,60'
+        rows = subprocess.run([str(BIN), '--config', str(CONFIG), '--directions-at', speeds_list], capture_output=True,
+                              text=True, check=True).stdout.splitlines()
+        print('\nper-direction gain (a movement in only that direction, at that speed of its own):')
+        print('   speed        left    right      up     down')
+        for row in rows:
+            speed, left, right, up, down = map(float, row.split())
+            print(f'{speed:6g} cm/s   x{left:<6.2f} x{right:<6.2f} x{up:<6.2f} x{down:.2f}')
+    return 0
+
+
+TUNE_SPEEDS = [3, 9, 10.7, 12.7, 14, 15.2, 16.5, 18, 19.6, 21.5, 23.5, 25.6, 28, 30.4, 33, 36.2, 43.1, 51.3, 61, 70, 84]
+
+
+def flick_weight(v, lo, hi):
+    """Smoothstep in ln-speed: 0 up to `lo` cm/s, 1 from `hi` cm/s (the shape every ramp in the proxy uses)."""
+    if v <= lo:
+        return 0.0
+    if v >= hi:
+        return 1.0
+    x = math.log(v / lo) / math.log(hi / lo)
+    return x * x * (3 - 2 * x)
+
+
+def ramp_turn_gains(speeds):
+    """Gain of the ramp-turn table at these speeds, evaluated by the proxy itself so the spline is the real one."""
+    with tempfile.TemporaryDirectory(prefix='fa-tune-') as tmp:
+        cfg = Path(tmp) / 'c'
+        cfg.write_text('device = Tune\ndpi = 3200\ncurve = table\n'
+                       + ''.join(f'point = {v:g} {g:.3f}\n' for v, g in PRESETS['ramp-turn']['points']))
+        out = subprocess.run([str(BIN), '--config', str(cfg), '--gain-at', ','.join(f'{s:g}' for s in speeds)],
+                             capture_output=True, text=True, check=True).stdout.splitlines()
+    return [float(line.split()[1]) for line in out if line]
+
+
+def tune_points(slow, flick, start, end, mid=1.0):
+    """(base, points) for gain = ramp-turn gain x (slow + (flick - slow) x flick_weight). The table cannot hold a gain above
+    x4, so `base` takes the overall scale and the table holds gain / base. With mid > 1 the flick end of the base is divided by mid
+    (the sideways mid-speed boost multiplies it back, so sideways flicks keep their strength)."""
+    flick = flick / mid
+    totals = [g * (slow + (flick - slow) * flick_weight(v, start, end)) for v, g in zip(TUNE_SPEEDS, ramp_turn_gains(TUNE_SPEEDS))]
+    base = round(max(max(totals) / 3.5, 0.3), 2)
+    return base, [(v, round(total / base, 3)) for v, total in zip(TUNE_SPEEDS, totals)]
+
+
+def tune(args):
+    """Slow movement (recoil, fine aim) and flick strength as two numbers, relative to the ramp-turn curve at in-game sens 5:
+    slow 1 / flick 1 is ramp-turn itself, slow 1 / flick 2.25 is ramp-sens2 (the curve for in-game sens 2)."""
+    if not 0.4 <= args.slow <= 1.6 or not 0.8 <= args.flick <= 3.0 or args.flick < args.slow:
+        print('refused: --slow must be 0.4-1.6, --flick 0.8-3.0 and not below --slow', file=sys.stderr)
+        return 1
+    if not 1.0 <= args.mid <= 1.8 or not 0.5 <= args.mid_from < args.mid_to <= 100 or args.flick / args.mid < args.slow:
+        print('refused: --mid must be 1.0-1.8 (and flick / mid not below slow), 0.5 <= --mid-from < --mid-to <= 100 cm/s', file=sys.stderr)
+        return 1
+    if not 1 <= args.start < args.end <= 200:
+        print('refused: need 1 <= --start < --end <= 200 (cm/s)', file=sys.stderr)
+        return 1
+    base, points = tune_points(args.slow, args.flick, args.start, args.end, args.mid)
+    if min(g for _, g in points) < 0.2 or max(g for _, g in points) > 4.0 or base > 3.0:
+        print('refused: those numbers do not fit the curve table (gain 0.2-4, base up to 3)', file=sys.stderr)
+        return 1
+    floor, cap = points[0][1] * base, points[-1][1] * base
+    sens = args.sens
+    print(f'slow x{args.slow:g} (floor gain x{floor:.2f}), flick x{args.flick:g} (cap gain x{cap:.2f}), ramp {args.start:g}-{args.end:g} cm/s, '
+          f'table x base {base:g}; effective sensitivity at in-game {sens:g}:')
+    if args.mid > 1.0:
+        print(f'sideways mid-speed boost x{args.mid:g} over {args.mid_from:g}-{args.mid_to:g} cm/s (sideways flicks keep their strength; vertical flicks scale by 1/{args.mid:g})')
+    shown = {4: None, 12: None, 15: None, 20: None, 25: None, 30: None, 40: None, 70: None}
+    gains = ramp_turn_gains(list(shown))
+    print('  sideways: ' + '  '.join(
+        f'{v:g} cm/s: {sens * g * (args.slow + (args.flick / args.mid - args.slow) * flick_weight(v, args.start, args.end)) * (1 + (args.mid - 1) * flick_weight(v, args.mid_from, args.mid_to)):.1f}'
+        for v, g in zip(shown, gains)))
+    if args.dry_run:
+        print('(dry run: nothing changed)')
+        return 0
+    keys = {'curve': 'table', 'base': f'{base:g}', 'x_left_boost': f'{args.mid:g}', 'x_left_from_cm_s': f'{args.mid_from:g}',
+            'x_left_to_cm_s': f'{args.mid_to:g}', 'x_right_boost': f'{args.mid:g}', 'x_right_from_cm_s': f'{args.mid_from:g}',
+            'x_right_to_cm_s': f'{args.mid_to:g}'}
+    note = f'slow={args.slow:g} flick={args.flick:g} start={args.start:g} end={args.end:g} mid={args.mid:g} mid_from={args.mid_from:g} mid_to={args.mid_to:g}'
+    return without_sideways(lambda: set_keys(keys, points, note=note, xpoints=[], xnote=''))
+
+
+def tune_state():
+    """The numbers of the last `tune` (kept in a `# tune:` comment), or the defaults if the curve was set another way."""
+    lines, _ = read_config()
+    state = dict(slow=1.0, flick=2.25, start=10.0, end=40.0, mid=1.0, mid_from=4.0, mid_to=16.0)
+    for line in lines:
+        if line.startswith('# tune:'):
+            for item in line[len('# tune:'):].split():
+                key, _, value = item.partition('=')
+                if key in state:
+                    state[key] = float(value)
+    return state
+
+
+NUDGE_STEP = {'tracking': 0.1, 'recoil': 0.1, 'flicks': 0.1}
+
+
+def nudge(args):
+    """One step on one feel. `tracking`: with a sideways curve, its lift (slow mid/long-range tracking, 5-13 cm/s; close range and
+    flicks stay); otherwise the tune's sideways mid-speed boost. `recoil`: the downward gain."""
+    sign = 1 if args.direction == 'more' else -1
+    present, lift = sideways_state() if args.what == 'tracking' else (False, None)
+    if present:
+        lifts = sorted(SIDEWAYS)
+        if lift not in lifts:
+            print('the sideways curve is not one of the stored designs; pick one with `finals-accel sideways --lift N`', file=sys.stderr)
+            return 1
+        k = lifts.index(lift) + sign
+        if not 0 <= k < len(lifts):
+            print(f'sideways design is already at its limit (x{lift:g}; the next one up is x{lifts[-1]:g})')
+            return 1
+        print(f'tracking: sideways design x{lift:g} -> x{lifts[k]:g} ({SIDEWAYS_NOTE.get(lifts[k], "slow tracking")})')
+        return sideways(argparse.Namespace(lift=lifts[k], flick=None, off=False, dry_run=False, sens=2.0))
+    if args.what == 'flicks':
+        present, lift = sideways_state()
+        if not present or lift not in SIDEWAYS:
+            print('flicks: needs the sideways curve (`finals-accel sideways`); without it use `finals-accel tune --flick`', file=sys.stderr)
+            return 1
+        flick = sideways_flick()
+        new = round(min(1.3, max(0.8, flick + sign * NUDGE_STEP['flicks'])), 2)
+        if new == flick:
+            print(f'flick scale is already at its limit (x{flick:g})')
+            return 1
+        print(f'flicks: sideways flick scale x{flick:g} -> x{new:g} (fades in from 32 to 55 cm/s; tracking below 32 stays)')
+        return sideways(argparse.Namespace(lift=lift, flick=new, off=False, dry_run=False, sens=2.0))
+    if args.what == 'tracking':
+        state = tune_state()
+        new = round(min(1.8, max(1.0, state['mid'] + sign * NUDGE_STEP['tracking'])), 2)
+        if new == state['mid']:
+            print(f'tracking boost is already at its limit (x{new:g})')
+            return 1
+        print(f'tracking: sideways mid-speed boost x{state["mid"]:g} -> x{new:g}')
+        return tune(argparse.Namespace(**{**state, 'mid': new, 'sens': 2.0, 'dry_run': False}))
+    _, cfg = read_config()
+    current = float((cfg.get('y_boost') or ['1.0'])[0])
+    new = round(min(2.0, max(0.8, current + sign * NUDGE_STEP['recoil'])), 2)
+    if new == current:
+        print(f'downward gain is already at its limit (x{new:g})')
+        return 1
+    print(f'recoil: downward gain x{current:g} -> x{new:g} (a constant boost on every downward speed)')
+    return set_keys({'y_boost': f'{new:g}', 'y_boost_from_cm_s': '0.5', 'y_boost_to_cm_s': '1.0'})
+
+
+# Gun profiles: only the downward extra changes (recoil pulls). Principle from recorded data: the pull should run inside
+# the curve's flat band (hand speed up to about 9-10 cm/s) and stay short on the mousepad. Measured: at the
+# x0.65 floor the AKM/FCAR pull peaked at 10/13 cm/s (half/90% of strokes) and the Lewis pull at 10/16 with strokes up to 16 cm; a constant
+# downward x1.4 cut the 90% peak to 13 and long strokes (13+ cm) from 15% to 10% on mixed play.
+# Both profiles default to a constant downward x1.5 (a ramp from 0.5 to 1 cm/s is effectively constant): x1.7 measured as overshoot
+# (up-corrections per second +45%, up:down stroke ratio 0.25 -> 0.62 across the 1.4 -> 1.7 step), while 1.4-1.5 balances pull length and control.
+# They are kept as two names so each gun class can be tuned independently.
+PROFILES = {'medium': {'y_boost': 1.5, 'y_boost_from_cm_s': 0.5, 'y_boost_to_cm_s': 1.0},
+            'heavy': {'y_boost': 1.5, 'y_boost_from_cm_s': 0.5, 'y_boost_to_cm_s': 1.0}}
+
+
+def profile(args):
+    return set_keys(dict(PROFILES[args.name]))
+
+
+def preset(args):
+    settings = {**DIRECTION_DEFAULTS, **PRESETS[args.name]}
+    points = settings.pop('points', [])
+    return without_sideways(lambda: set_keys(settings, points, xpoints=[], xnote=''))
+
+
+def sideways_state():
+    """(present, lift): whether the config has a sideways table, and the stored design it came from (None if hand-written)."""
+    lines, values = read_config()
+    if not values.get('x_point'):
+        return False, None
+    for line in lines:
+        if line.startswith('# sideways:'):
+            for item in line[len('# sideways:'):].split():
+                key, _, value = item.partition('=')
+                if key == 'lift':
+                    return True, float(value)
+    return True, None
+
+
+def sideways_flick():
+    """The flick scale of the sideways curve in use (from its `# sideways:` comment); 1 when none is recorded."""
+    for line in read_config()[0]:
+        if line.startswith('# sideways:'):
+            for item in line[len('# sideways:'):].split():
+                key, _, value = item.partition('=')
+                if key == 'flick':
+                    return float(value)
+    return 1.0
+
+
+def sideways_points(lift, flick, base=1.0):
+    """Whole sideways gains for a stored design with the flick scale faded in over SIDEWAYS_FLICK_RAMP (evaluated by the proxy's spline).
+
+    The design stores whole gains; the proxy's x_point lines store them divided by base, so the probe config has to carry the same
+    base (with base 1 a design whose whole gain is above 8 would be refused by the proxy's x_point ceiling).
+    """
+    design = SIDEWAYS[lift]
+    if flick == 1.0:
+        return list(design)
+    knots = sorted(set([v for v, _ in design] + list(SIDEWAYS_FLICK_KNOTS)))
+    lines = ['device = Design', 'dpi = 3200', f'base = {base:g}'] + [f'x_point = {v:g} {g / base:.4f}' for v, g in design]
+    rows = directions_of(lines, knots)
+    if rows is None:
+        return None
+    return [(v, round(row[1] * (1 + (flick - 1) * flick_weight(v, *SIDEWAYS_FLICK_RAMP)), 4)) for v, row in zip(knots, rows)]
+
+
+def without_sideways(write):
+    """`tune` and `preset` define the whole curve, so their write removes the sideways table; say so when there was one."""
+    had = sideways_state()[0]
+    rc = write()
+    if rc == 0 and had:
+        print('sideways curve removed (this command defines the sideways shape itself); bring it back with `finals-accel sideways`')
+    return rc
+
+
+SIDEWAYS_SHOWN = (3, 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 45, 60)
+
+
+def directions_of(lines, speeds):
+    """Per-direction gains (speed, left, right, up, down) of a config given as lines, evaluated by the proxy itself."""
+    with tempfile.TemporaryDirectory(prefix='fa-side-') as tmp:
+        cfg = Path(tmp) / 'c'
+        cfg.write_text('\n'.join(lines) + '\n')
+        out = subprocess.run([str(BIN), '--config', str(cfg), '--directions-at', ','.join(f'{s:g}' for s in speeds)],
+                             capture_output=True, text=True)
+    if out.returncode != 0:
+        return None
+    return [tuple(map(float, row.split())) for row in out.stdout.splitlines() if row]
+
+
+def sideways(args):
+    """Sideways-only curve: the proxy's own table for left/right movement (`x_point`), so close-range steadiness, slow-tracking speed
+    and flicks can be shaped without touching up/down. --lift picks one of the stored designs (SIDEWAYS); --off removes it and
+    restores the sideways boost of the last `tune`."""
+    lines, cfg = read_config()
+    if args.off:
+        state = tune_state()
+        keys = {'x_left_boost': f'{state["mid"]:g}', 'x_left_from_cm_s': f'{state["mid_from"]:g}', 'x_left_to_cm_s': f'{state["mid_to"]:g}',
+                'x_right_boost': f'{state["mid"]:g}', 'x_right_from_cm_s': f'{state["mid_from"]:g}', 'x_right_to_cm_s': f'{state["mid_to"]:g}'}
+        xpoints, xnote, label = [], '', f'sideways curve off: back to the main curve with the tune\'s sideways boost x{state["mid"]:g}'
+    else:
+        flick = sideways_flick() if args.flick is None else round(args.flick, 2)
+        if args.lift not in SIDEWAYS:
+            print(f'refused: --lift must be one of {", ".join(f"{k:g}" for k in sorted(SIDEWAYS))}', file=sys.stderr)
+            return 1
+        if not 0.8 <= flick <= 1.3:
+            print('refused: --flick must be 0.8-1.3', file=sys.stderr)
+            return 1
+        base = float((cfg.get('base') or ['1.0'])[0])
+        points = sideways_points(args.lift, flick, base)
+        if points is None:
+            print(f'refused: the proxy rejected the flick-scaled design (with base {base:g} a whole gain above '
+                  f'{8 * base:g} does not fit the x_point range 0.2-8)', file=sys.stderr)
+            return 1
+        xpoints = [(v, round(g / base, 4)) for v, g in points]
+        if any(not 0.2 <= g <= 8.0 for _, g in xpoints):
+            print(f'refused: with base {base:g} the sideways table does not fit (x_point gain 0.2-8)', file=sys.stderr)
+            return 1
+        keys = {'x_left_boost': '1.0', 'x_right_boost': '1.0'}
+        xnote = f'lift={args.lift:g}' + (f' flick={flick:g}' if flick != 1.0 else '')
+        flicks = 'flicks from 45 cm/s unchanged' if flick == 1.0 else f'flicks x{flick:g} (fading in from 32 to 55 cm/s)'
+        label = f'sideways curve, design x{args.lift:g} ({SIDEWAYS_NOTE.get(args.lift, "slow tracking 5-13 cm/s")}), {flicks}'
+    new_lines = edited_lines(lines, keys, xpoints=xpoints, xnote=xnote)
+    before, after = directions_of(lines, SIDEWAYS_SHOWN), directions_of(new_lines, SIDEWAYS_SHOWN)
+    if after is None:
+        print('refused: the proxy rejected the resulting config', file=sys.stderr)
+        return 1
+    print(f'{label}; effective sideways sensitivity at in-game {args.sens:g}:')
+    print('   hand speed    now    new')
+    for old, new in zip(before or after, after):
+        print(f'   {new[0]:5g} cm/s  {args.sens * old[1]:5.2f}  {args.sens * new[1]:5.2f}  ({100 * (new[1] / old[1] - 1):+.0f}%)')
+    if before and any(abs(a[3] - b[3]) > 1e-9 or abs(a[4] - b[4]) > 1e-9 for a, b in zip(before, after)):
+        print('note: up/down change too')
+    else:
+        print('up/down: unchanged')
+    if args.dry_run:
+        print('(dry run: nothing changed)')
+        return 0
+    return set_keys(keys, xpoints=xpoints, xnote=xnote)
+
+
+def set_dpi(args):
+    """Set a mouse's DPI (e.g. one read from the device) and rescale the cm/s settings so the feel is unchanged."""
+    _, cfg = read_config()
+    updates = feel_preserving_updates(cfg, args.name, args.dpi)
+    if len(updates) > 1 and not args.no_rescale:
+        print('DPI corrected: cm/s settings rescaled so the curve feels exactly as before: '
+              + ', '.join(f'{k} {v}' for k, v in updates.items() if k != f'dpi.{args.name}'))
+    elif len(updates) > 1:
+        updates = {f'dpi.{args.name}': args.dpi}
+    return set_keys(updates, hardware=True)
+
+
+def set_cmd(args):
+    key = args.key
+    if key not in SETTABLE and not key.startswith('dpi.'):
+        print(f'unknown key {key}; settable: {", ".join(SETTABLE)}, dpi.<device name>', file=sys.stderr)
+        return 2
+    return set_keys({key: args.value}, hardware=key.startswith('dpi.'))
+
+
+def freeze(args):
+    """Show, set (--until DATE) or lift (--off) the freeze that makes set_keys() refuse curve changes."""
+    path = freeze_path()
+    if args.off:
+        if path.exists():
+            path.unlink()
+            print('freeze lifted: curve changes are allowed again')
+        else:
+            print('no freeze was set')
+        return 0
+    if args.until:
+        try:
+            until = datetime.date.fromisoformat(args.until)
+        except ValueError:
+            print(f'--until takes a date as YYYY-MM-DD, not {args.until!r}', file=sys.stderr)
+            return 2
+        if until <= datetime.date.today():
+            print('--until must be a day after today', file=sys.stderr)
+            return 2
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'until = {until.isoformat()}\nsince = {datetime.date.today().isoformat()}\n'
+                        + (f'reason = {" ".join(args.reason.split())}\n' if args.reason else ''))
+    print(freeze_line())
+    return 0
+
+
+GUARD_UNIT = 'finals-cursor-guard.service'
+GUARD_CONTROL = STATE / 'guard.json'
+GUARD_LOG = STATE / 'cursor-guard.log'
+
+
+def guard_cmd(args):
+    """Control the cursor guard: status | on | off | free [seconds]."""
+    STATE.mkdir(parents=True, exist_ok=True)
+    try:
+        control = json.loads(GUARD_CONTROL.read_text())
+    except (OSError, ValueError):
+        control = {}
+    if args.action == 'status':
+        free_for = float(control.get('free_until', 0)) - time.time()
+        print(f'service      {GUARD_UNIT}: {sc("is-active", GUARD_UNIT).stdout.strip()} ({sc("is-enabled", GUARD_UNIT).stdout.strip()})')
+        print(f'guard        {"OFF (switched off with `finals-accel guard off`)" if control.get("mode") == "off" else "on"}'
+              + (f', released for another {free_for:.0f} s' if free_for > 0 else ''))
+        incidents = []
+        try:
+            incidents = [json.loads(line) for line in GUARD_LOG.read_text().splitlines() if line.strip()]
+        except (OSError, ValueError):
+            pass
+        try:
+            seen = json.loads((STATE / 'guard-stats.json').read_text())
+            total = seen['locked'] + seen['tracking']
+            if total:
+                print(f'lock check   while the game was focused and the mouse was moving, the cursor stayed still in '
+                      f'{100 * seen["locked"] / total:.0f}% of samples ({seen["locked"]} still / {seen["tracking"]} tracking) '
+                      f'-- the fallback signal, used only when the cursor check is unavailable')
+            else:
+                print('lock check   no lock signature yet (fallback signal; needs the game focused and the mouse moving)')
+            cursor_seen = seen.get('cursor_hidden', 0) + seen.get('cursor_visible', 0)
+            if cursor_seen:
+                print(f'cursor check the game hid the cursor in {100 * seen.get("cursor_hidden", 0) / cursor_seen:.0f}% '
+                      f'of {cursor_seen} samples while it was focused (hidden = gameplay, visible = menus and loading, '
+                      f'so the guard stays out of the way)')
+            else:
+                print('cursor check no samples yet (needs the game focused and XWayland reachable)')
+        except (OSError, ValueError, KeyError):
+            print('lock check   no data yet')
+        print(f'incidents    {len(incidents)} cursor escapes brought back so far'
+              + (f'; latest {incidents[-1]["time"]} (left toward {incidents[-1].get("left_for")})' if incidents else ''))
+        return 0
+    if args.action == 'on':
+        control = {'mode': 'on'}
+    elif args.action == 'off':
+        control = {'mode': 'off'}
+    elif args.action == 'free':
+        control = {'mode': control.get('mode', 'on'), 'free_until': time.time() + args.seconds}
+    tmp = GUARD_CONTROL.with_suffix('.tmp')
+    tmp.write_text(json.dumps(control))
+    os.replace(tmp, GUARD_CONTROL)
+    print({'on': 'guard on', 'off': 'guard off: the pointer is never brought back',
+           'free': f'guard released for {args.seconds:g} s: go ahead and use the other monitor'}[args.action])
+    return 0
+
+
+def percentile(counts, edges, fraction):
+    """Smallest bucket upper edge holding `fraction` of the total (last bucket reported as the final edge)."""
+    total = sum(counts)
+    acc = 0
+    for count, edge in zip(counts, edges + [None]):
+        acc += count
+        if total and acc / total >= fraction:
+            return edge
+    return None
+
+
+def axis_lines(dev):
+    """Horizontal versus vertical hand speed and the direction split, from the proxy's per-axis recorders."""
+    edges, ax, ay, dirs = (dev.get(k) for k in ('speed_edges_cm_s', 'axis_x_frames', 'axis_y_frames', 'dir_counts'))
+    if not edges or not ax or not ay or not dirs or not sum(ax) or not sum(ay):
+        return []
+
+    def spread(counts):
+        half, p90 = percentile(counts, edges, 0.5), percentile(counts, edges, 0.9)
+        text = lambda v: f'{v:g}' if v is not None else f'over {edges[-1]:g}'  # noqa: E731
+        return f'half under {text(half)} cm/s, 90% under {text(p90)} cm/s'
+
+    left, right, up, down = dirs
+    total = max(sum(dirs), 1)
+    return [f'  horizontal:  {spread(ax)}',
+            f'  vertical:    {spread(ay)}',
+            f'  direction:   left {100 * left / total:.0f}%  right {100 * right / total:.0f}%  up {100 * up / total:.0f}%  '
+            f'down {100 * down / total:.0f}%  (vertical is {100 * (up + down) / total:.0f}% of all distance; '
+            f'up:down {up / max(down, 1):.2f})']
+
+
+def direction_lines(dev):
+    """Per direction: share of distance, stroke count, stroke peak speed, stroke length, lift-like repeats."""
+    keys = ('dir_peak_speeds', 'dir_run_len', 'dir_lifts', 'speed_edges_cm_s', 'len_edges_cm', 'dir_counts')
+    if any(k not in dev for k in keys) or not sum(map(sum, dev['dir_run_len'])):
+        return []
+    minutes = max(sum(dev.get('speed_frames') or [0]) / 1000 / 60, 1e-9)
+    total = max(sum(dev['dir_counts']), 1)
+
+    def spread(counts, edges, unit):
+        half, p90 = percentile(counts, edges, 0.5), percentile(counts, edges, 0.9)
+        text = lambda v: f'{v:g}' if v is not None else f'over {edges[-1]:g}'  # noqa: E731
+        return f'{text(half)}/{text(p90)} {unit}'
+
+    lines = ['  per direction (half/90% of strokes): share of distance, strokes, stroke peak speed, stroke length, lift-like repeats']
+    for i, name in enumerate(DIRECTIONS):
+        strokes = sum(dev['dir_run_len'][i])
+        if not strokes:
+            continue
+        lines.append(f'    {name:<5} {100 * dev["dir_counts"][i] / total:3.0f}%  {strokes:5d} strokes  '
+                     f'peak {spread(dev["dir_peak_speeds"][i], dev["speed_edges_cm_s"], "cm/s")}  '
+                     f'length {spread(dev["dir_run_len"][i], dev["len_edges_cm"], "cm")}  '
+                     f'lifts {dev["dir_lifts"][i]} ({dev["dir_lifts"][i] / minutes:.1f}/min)')
+    return lines
+
+
+def recoil_lines(dev):
+    """How steady the vertical gain was for slow up/down movement (the recoil band): applied gain per vertical-speed band,
+    next to what the plain total-speed coupling would have given."""
+    keys = ('vgain_applied', 'vgain_coupled', 'vgain_band_edges_cm_s', 'vgain_edges')
+    if any(k not in dev for k in keys):
+        return []
+    bands, edges = dev['vgain_band_edges_cm_s'], dev['vgain_edges']
+    labels = [f'0-{bands[0]:g}'] + [f'{lo:g}-{hi:g}' for lo, hi in zip(bands, bands[1:])] + [f'{bands[-1]:g}+']
+
+    def gain_range(counts):
+        lo, mid, hi = (percentile(counts, edges, f) for f in (0.1, 0.5, 0.9))
+        # percentile() gives a bucket's upper edge; bucket i spans edges[i-1]..edges[i]
+        def at(upper):
+            if upper is None:
+                return f'{edges[-1]:g}+'
+            return f'<{upper:g}'
+        return f'p10 {at(lo)}  median {at(mid)}  p90 {at(hi)}'
+
+    lines = []
+    for vi, name in ((1, 'down'), (0, 'up')):
+        for band in range(len(labels)):
+            applied, coupled = dev['vgain_applied'][vi * len(labels) + band], dev['vgain_coupled'][vi * len(labels) + band]
+            if sum(applied) < 200:
+                continue
+            lines.append(f'    {name:<5} {labels[band]:>6} cm/s  {sum(applied):7d} frames  applied {gain_range(applied)}'
+                         + ('' if applied == coupled else f'   (total-speed coupling: {gain_range(coupled)})'))
+    if not lines:
+        return []
+    return ['  vertical gain actually applied, by the vertical movement\'s own speed (the recoil band is the slow rows):'] + lines
+
+
+def bucket_mid(counts, edges, fraction):
+    """Geometric centre of the histogram bucket that holds the given fraction of the total, or None if empty."""
+    total, acc = sum(counts), 0
+    for i, count in enumerate(counts):
+        acc += count
+        if total and acc / total >= fraction:
+            hi = edges[i] if i < len(edges) else edges[-1] * 1.4
+            lo = edges[i - 1] if i > 0 else hi * 0.5
+            return math.sqrt(lo * hi)
+    return None
+
+
+def ramp_s(v, lo, hi):
+    """Smoothstep in ln-speed, the shape every direction extra uses (mirrors accel-proxy.c)."""
+    if v >= hi:
+        return 1.0
+    if v <= lo:
+        return 0.0
+    x = math.log(v / lo) / math.log(hi / lo)
+    return x * x * (3 - 2 * x)
+
+
+def plan_from_peaks(peaks, eff_gain, base_gain, strength=0.6, max_boost=2.0, down_floor=9.0):
+    """Per-direction extras from each direction's typical-fast stroke speed (peaks, cm/s of its own component).
+
+    What a direction asks of the screen (peak * the gain it currently gets there) does not depend on the mapping, so it
+    is the stable thing to equalise: raising a direction's gain makes the hand slower, never changes what the screen needs.
+    The reference direction (largest demand) keeps its gain G; every other direction is given the gain G at the hand speed
+    its demand implies under G, i.e. its typical-fast stroke feels like the reference's. `strength` blends 0 (no change)
+    to 1 (full equalisation); boosts are capped. Two guards found on real data: the down direction never ramps in below
+    `down_floor` (the end of the curve's flat recoil band), because slow downward strokes are deliberate recoil control,
+    not aiming; and a direction whose current setting already gives its typical stroke more gain than the suggestion
+    is flagged `keep` (the rule never weakens a direction the user already boosted more).
+    """
+    demand = {name: peaks[name] * eff_gain(name, peaks[name]) for name in peaks}
+    ref = max(demand, key=demand.get)
+    g_ref = eff_gain(ref, peaks[ref])
+    plan = {ref: {'reference': True, 'peak': peaks[ref], 'demand': demand[ref]}}
+    for name in peaks:
+        if name == ref:
+            continue
+        new_peak = demand[name] / g_ref
+        wanted = min(max(g_ref / base_gain(new_peak), 1.0), max_boost)
+        boost = round(1.0 + strength * (wanted - 1.0), 2)
+        floor = down_floor if name == 'down' else 1.5
+        start = round(max(0.35 * new_peak, floor), 1)
+        boost = boost if boost >= 1.03 else 1.0
+        end = round(max(new_peak, start * 1.5), 1)
+        suggested = base_gain(peaks[name]) * (1.0 + (boost - 1.0) * ramp_s(peaks[name], start, end))
+        plan[name] = {'peak': peaks[name], 'demand': demand[name], 'new_peak': new_peak, 'boost': boost, 'from': start, 'to': end,
+                      'keep': boost > 1.0 and suggested < 0.97 * eff_gain(name, peaks[name]),
+                      'suggested_gain': suggested, 'current_gain': eff_gain(name, peaks[name])}
+    return plan
+
+
+def suggest_directions(args):
+    stats = load_stats()
+    if not stats:
+        try:
+            stats = json.loads(STATS.read_text())
+        except (OSError, ValueError):
+            print('no data yet: play (or do the drill below) with the curve active, then run this again')
+            return 1
+    dev = next((d for d in stats.get('devices', []) if d.get('dir_run_len') and d.get('dpi', 0) > 0), None)
+    if dev is None:
+        print('this proxy build has not recorded per-direction data yet')
+        return 1
+    edges = dev['speed_edges_cm_s']
+    strokes = {name: sum(dev['dir_run_len'][i]) for i, name in enumerate(DIRECTIONS)}
+    peaks = {name: bucket_mid(dev['dir_peak_speeds'][i], edges, 0.9) for i, name in enumerate(DIRECTIONS)
+             if strokes[name] >= args.min_strokes}
+    print('strokes recorded: ' + ', '.join(f'{n} {strokes[n]}' for n in DIRECTIONS)
+          + f'   (a direction needs {args.min_strokes} to be judged)')
+    if len(peaks) < 2:
+        print('not enough strokes yet. Drill for two minutes in the range: about 40 comfortable-fast one-direction sweeps '
+              'in each direction (lifting the mouse between), then run this again.')
+        return 1
+
+    def probe(flag, speed):
+        out = subprocess.run([str(BIN), '--config', str(CONFIG), flag, f'{speed:g}'], capture_output=True, text=True,
+                             check=True).stdout.split()
+        return [float(x) for x in out]
+
+    eff_gain = lambda name, v: probe('--directions-at', v)[1 + DIRECTIONS.index(name)]  # noqa: E731
+    base_gain = lambda v: probe('--gain-at', v)[1]  # noqa: E731
+    _, cfg = read_config()
+    pts = sorted(tuple(map(float, item.split())) for item in cfg.get('point', []))
+    down_floor = max((v for v, g in pts if abs(g - pts[0][1]) < 1e-9), default=9.0) if pts else 9.0
+    plan = plan_from_peaks(peaks, eff_gain, base_gain, args.strength, down_floor=down_floor)
+    print(f'rule: every direction\'s typical-fast stroke gets the same gain as the strongest direction\'s '
+          f'(strength {args.strength:g}, boosts capped at 2.0)\n')
+    print('direction   strokes   typical-fast peak   screen demand   suggestion')
+    updates = {}
+    for name in DIRECTIONS:
+        if name not in plan:
+            print(f'{name:<9} {strokes[name]:>8}   {"-":>17}   {"-":>13}   not enough strokes')
+            continue
+        item = plan[name]
+        if item.get('reference'):
+            print(f'{name:<9} {strokes[name]:>8}   {item["peak"]:>11.1f} cm/s   {item["demand"]:>9.1f} cm/s   reference: unchanged')
+            continue
+        boost_key, from_key, to_key = DIRECTION_KEYS[name]
+        if item['keep']:
+            print(f'{name:<9} {strokes[name]:>8}   {item["peak"]:>11.1f} cm/s   {item["demand"]:>9.1f} cm/s   keep your setting: it already gives this '
+                  f'stroke x{item["current_gain"]:.2f}, the rule would give x{item["suggested_gain"]:.2f}')
+            continue
+        if item['boost'] == 1.0:
+            print(f'{name:<9} {strokes[name]:>8}   {item["peak"]:>11.1f} cm/s   {item["demand"]:>9.1f} cm/s   already comparable: no extra')
+        else:
+            print(f'{name:<9} {strokes[name]:>8}   {item["peak"]:>11.1f} cm/s   {item["demand"]:>9.1f} cm/s   '
+                  f'extra x{item["boost"]} over {item["from"]}-{item["to"]} cm/s')
+        updates.update({boost_key: item['boost'], from_key: item['from'], to_key: item['to']})
+    if args.apply and updates:
+        return set_keys(updates)
+    if updates:
+        print('\napply with: finals-accel suggest-directions --apply   (or set the values above one by one)')
+    return 0
+
+
+def run_lines(dev):
+    """One-direction strokes and the lift-like repeats the proxy inferred (a lifted mouse sends nothing, so this is an estimate)."""
+    edges = dev.get('len_edges_cm')
+    keys = ('run_len_x', 'run_len_y', 'lift_len_x', 'lift_len_y', 'lifts')
+    if not edges or any(k not in dev for k in keys) or not sum(dev['run_len_x']) + sum(dev['run_len_y']):
+        return []
+    minutes = max(sum(dev.get('speed_frames') or [0]) / 1000 / 60, 1e-9)
+
+    def spread(counts):
+        half, p90 = percentile(counts, edges, 0.5), percentile(counts, edges, 0.9)
+        text = lambda v: f'{v:g}' if v is not None else f'over {edges[-1]:g}'  # noqa: E731
+        return f'half under {text(half)} cm, 90% under {text(p90)} cm'
+
+    lines = []
+    for name, runs, lifts_hist, count in (('horizontal', dev['run_len_x'], dev['lift_len_x'], dev['lifts'][0]),
+                                          ('vertical', dev['run_len_y'], dev['lift_len_y'], dev['lifts'][1])):
+        if not sum(runs):
+            continue
+        line = f'  {name} one-direction strokes: {sum(runs)}, {spread(runs)}'
+        lines.append(line)
+        lines.append(f'    lift-like repeats (same direction again after a short silent gap, estimate): {count}, '
+                     f'{count / minutes:.1f} per minute of movement'
+                     + (f'; strokes that ended in one: {spread(lifts_hist)}' if sum(lifts_hist) else ''))
+    return lines
+
+
+def speeds(args):
+    pid = proxy_pid()
+    if args.reset:
+        if not pid:
+            print('proxy not running; nothing to reset')
+            return 0
+        os.kill(pid, signal.SIGHUP)
+        print('speed statistics reset: play, then run `finals-accel speeds`')
+        return 0
+    stats, source = load_stats(), 'this session so far'
+    if not stats:
+        try:
+            stats = json.loads(STATS.read_text())
+            source = f'last session ({(time.time() - stats.get("unix_time", 0)) / 3600:.1f} h ago)'
+        except (OSError, ValueError):
+            print('no speed data yet: play with the curve active (game focused, DPI set), then run this again')
+            return 1
+    _, cfg = read_config()
+    pivot = float((cfg.get('sync_cm_s') or ['35'])[0])
+    if (cfg.get('curve') or ['classic'])[0] == 'table':
+        pts = [tuple(map(float, item.split())) for item in cfg.get('point', [])]
+        for (v0, g0), (v1, g1) in zip(pts, pts[1:]):
+            if g0 < 1.0 <= g1:
+                pivot = v0 * (v1 / v0) ** ((1.0 - g0) / (g1 - g0))  # speed where the gain crosses x1.0
+                break
+    shown = False
+    for dev in stats.get('devices', []):
+        frames = dev.get('speed_frames') or []
+        if not sum(frames):
+            continue
+        shown = True
+        edges, dist, peaks = dev['speed_edges_cm_s'], dev['speed_counts'], dev['burst_peaks']
+        lows = [0] + edges
+        print(f'{dev["name"]} @ {dev["dpi"]:g} dpi, {source}: {sum(frames)} moving frames, {sum(peaks)} movement bursts')
+        print('  hand speed         moving time   distance   burst peaks')
+        for i, (lo, n, d, k) in enumerate(zip(lows, frames, dist, peaks)):
+            hi = f'{edges[i]:g}' if i < len(edges) else 'up'
+            if n or k:
+                print(f'  {lo:>4g} - {hi:>4} cm/s   {100 * n / sum(frames):6.1f}%   {100 * d / max(sum(dist), 1):6.1f}%   {k:>5}')
+
+        def label(value, last=False):
+            return f'under {value:g} cm/s' if value is not None else f'over {edges[-1]:g} cm/s'
+
+        print(f'  moving time: half is under {label(percentile(frames, edges, 0.5))}, 90% under '
+              f'{label(percentile(frames, edges, 0.9))}')
+        print(f'  distance:    half is covered under {label(percentile(dist, edges, 0.5))}, 90% under '
+              f'{label(percentile(dist, edges, 0.9))}')
+        if sum(peaks):
+            print(f'  burst peaks: typical flick peaks under {label(percentile(peaks, edges, 0.5))}, '
+                  f'90% under {label(percentile(peaks, edges, 0.9))}')
+        for line in axis_lines(dev):
+            print(line)
+        for line in run_lines(dev):
+            print(line)
+        for line in direction_lines(dev):
+            print(line)
+        for line in recoil_lines(dev):
+            print(line)
+        above = sum(d for lo, d in zip(lows, dist) if lo >= pivot) / max(sum(dist), 1)
+        above_peaks = sum(k for lo, k in zip(lows, peaks) if lo >= pivot) / max(sum(peaks), 1)
+        print(f'  against the current pivot ({pivot:g} cm/s): {100 * above:.0f}% of your distance and '
+              f'{100 * above_peaks:.0f}% of your bursts peak above it')
+    if not shown:
+        print('no moving data recorded (needs the game focused with the curve active and a DPI set)')
+        return 1
+    return 0
+
+
+# ----------------------------------------------------------------------------- match
+
+NEW_CURVE_SINCE = 1792335435  # 2026-10-18 16:57:15, the sideways curve; archives are stamped at proxy exit, 16:57:14 was the old curve
+
+
+def journal_lines():
+    """The watcher's journal (unix timestamps first) for the last three days."""
+    out = subprocess.run(['journalctl', '--user', '-u', UNIT, '--since', '-3d', '-o', 'short-unix', '--no-pager'],
+                         capture_output=True, text=True)
+    return out.stdout.splitlines()
+
+
+def focus_blocks(lines, merge_s=30, min_s=180, now=None):
+    """(start, end) of focused play from the proxy's 'curve ON' / 'curve off' journal lines; alt-tabs under merge_s are joined
+    and blocks under min_s (menus, a quick look) dropped. A block still open ends now."""
+    blocks, on = [], None
+    for line in lines:
+        try:
+            t = float(line.split(None, 1)[0])
+        except (ValueError, IndexError):
+            continue
+        if 'curve ON' in line:
+            on = t if on is None else on
+        elif on is not None and ('curve off' in line or 'game exited' in line or 'stopped;' in line):
+            blocks.append([on, t])
+            on = None
+    if on is not None:
+        blocks.append([on, now if now is not None else time.time()])
+    merged = []
+    for block in blocks:
+        if merged and block[0] - merged[-1][1] <= merge_s:
+            merged[-1][1] = block[1]
+        else:
+            merged.append(block)
+    return [tuple(b) for b in merged if b[1] - b[0] >= min_s]
+
+
+def load_snaps():
+    snaps = []
+    for path in SNAPS.glob('*.json') if SNAPS.exists() else []:
+        try:
+            snaps.append(json.loads(path.read_text()))
+        except (OSError, ValueError):
+            continue
+    return sorted(snaps, key=lambda s: s['unix'])
+
+
+def match_window(block, snaps, slack_s=5):
+    """The snapshots of one proxy run that bracket a block (latest at or before its start, first at or after its end)."""
+    start, end = block
+    before = [s for s in snaps if s['unix'] <= start + slack_s]
+    if not before:
+        return None
+    first = before[-1]
+    after = [s for s in snaps if s['pid'] == first['pid'] and s['unix'] >= end - slack_s]
+    return (first, after[0]) if after else (first, None)
+
+
+def main_device(stats):
+    """The device that carried the play (most curve-active frames)."""
+    devs = [d for d in stats.get('devices', []) if d.get('speed_frames')]
+    return max(devs, key=lambda d: sum(d['speed_frames'])) if devs else None
+
+
+def counters_minus(after, before):
+    """after - before for every counter of one device (nested lists element-wise); settings and bucket edges are kept."""
+    def sub(a, b):
+        if isinstance(a, list):
+            return [sub(x, y) for x, y in zip(a, b)]
+        return a - b if isinstance(a, (int, float)) and not isinstance(a, bool) else a
+    keep = ('dpi', 'max_gain', 'min_gain', 'age_max_us')
+    return {k: v if k in keep or 'edges' in k or k.endswith('_lt') else sub(v, before.get(k, v)) for k, v in after.items()}
+
+
+def play_summary(devs):
+    """Per-minute numbers for pooled counters: hand travel, right-edge lifts, strokes, fast strokes, tiny corrections."""
+    mins = sum(sum(d['speed_frames']) for d in devs) / 60000
+    if mins <= 0:
+        return None
+    side = sum(d['dir_counts'][0] + d['dir_counts'][1] for d in devs) / devs[0]['dpi'] * 2.54 / mins
+    lifts_r = sum(d['dir_lifts'][1] for d in devs) / mins
+    peaks = [sum(d['dir_peak_speeds'][0][i] + d['dir_peak_speeds'][1][i] for d in devs) for i in range(len(devs[0]['dir_peak_speeds'][0]))]
+    runs = [sum(d['dir_run_len'][0][i] + d['dir_run_len'][1][i] for d in devs) for i in range(len(devs[0]['dir_run_len'][0]))]
+    return {'minutes': mins, 'hand_cm_min': side, 'edge_per_min': lifts_r, 'edge_per_m': 100 * lifts_r / side if side else 0,
+            'strokes_min': sum(peaks) / mins, 'fast_min': sum(peaks[11:]) / mins, 'tiny_pct': 100 * sum(runs[:2]) / max(sum(runs), 1)}
+
+
+def summary_line(name, s):
+    return (f'{name:<24} {s["minutes"]:5.1f} min  hand {s["hand_cm_min"]:4.0f} cm/min  right-edge {s["edge_per_min"]:4.1f}/min '
+            f'({s["edge_per_m"]:.2f} per m)  strokes {s["strokes_min"]:5.1f}/min  fast 40+ {s["fast_min"]:4.1f}/min  '
+            f'tiny <1 cm {s["tiny_pct"]:4.1f}%')
+
+
+def archived_devices(since=0, until=None):
+    devs = []
+    for path in STATE.glob('session-*.json'):
+        stamp = int(path.stem.split('-')[1]) if path.stem.split('-')[1].isdigit() else 0
+        if stamp < since or (until is not None and stamp >= until):
+            continue
+        try:
+            dev = main_device(json.loads(path.read_text()))
+        except (OSError, ValueError):
+            continue
+        if dev and dev.get('dpi') and sum(dev['speed_frames']) >= 30000:
+            devs.append(dev)
+    return devs
+
+
+def match(args):
+    """Numbers for one match (a focused block of play), cut out of the per-minute snapshots, next to your usual."""
+    blocks = focus_blocks(journal_lines())
+    if not blocks:
+        print('no focused play of 3+ minutes in the last three days')
+        return 1
+    if args.list:
+        for i, (a, b) in enumerate(reversed(blocks)):
+            print(f'  {i}: {time.strftime("%m-%d %H:%M", time.localtime(a))} - {time.strftime("%H:%M", time.localtime(b))} ({(b - a) / 60:.0f} min)')
+        return 0
+    if args.back >= len(blocks):
+        print(f'only {len(blocks)} matches in the journal (use --list)')
+        return 1
+    block = blocks[-1 - args.back]
+    label = f'{time.strftime("%m-%d %H:%M", time.localtime(block[0]))}-{time.strftime("%H:%M", time.localtime(block[1]))}'
+    window = match_window(block, load_snaps())
+    if window and window[1] is None and proxy_pid() == window[0]['pid']:
+        live = load_stats()
+        window = (window[0], {'unix': time.time(), 'pid': window[0]['pid'], 'stats': live}) if live else None
+    if not window or window[1] is None:
+        print(f'match {label}: no snapshots bracket it (they are taken every minute by the watcher since 2026-10-18 evening)')
+        return 1
+    before, after = (main_device(w['stats']) for w in window)
+    if before is None or after is None or before.get('name') != after.get('name'):
+        print(f'match {label}: the snapshots do not hold the same mouse')
+        return 1
+    s = play_summary([counters_minus(after, before)])
+    if not s:
+        print(f'match {label}: no curve-active movement recorded')
+        return 1
+    covered = (min(window[1]['unix'], block[1]) - max(window[0]['unix'], block[0])) / (block[1] - block[0])
+    print(f'match {label} ({(block[1] - block[0]) / 60:.0f} min focused, snapshots cover {100 * min(covered, 1):.0f}%):')
+    print(summary_line('this match', s))
+    for name, devs in (('new curve, all sessions', archived_devices(since=NEW_CURVE_SINCE)),
+                       ('before the new curve', archived_devices(since=1791838000, until=NEW_CURVE_SINCE))):
+        pooled = play_summary(devs) if devs else None
+        if pooled:
+            print(summary_line(name, pooled))
+    print('right-edge = repeats after running out of pad (estimate); tiny = strokes under 1 cm (micro-corrections). '
+          'The proxy sees the hand, not hits: compare shape, not skill.')
+    return 0
+
+
+# ----------------------------------------------------------------------------- abtest (blind A/B in Aimcademy)
+
+AIMCADEMY_LOG = HOME / ('.local/share/Steam/steamapps/compatdata/2646660/pfx/drive_c/users/steamuser/AppData/'
+                        'LocalLow/Aimcademy/Aimcademy/Player.log')
+AB_ORDER = 'ABBABAAB'          # balanced against warm-up and learning trends
+RUN_START = re.compile(r'\[(\w+?)Manager\] Starting with skill level (-?\d+)')
+RUN_END = re.compile(r'\[(\w+?)Manager\] Duration of current run')
+# Community trainings run through GameModeRunner: the config id names the training, "w/o ease in" is the stored skill level
+CUSTOM_CONFIG = re.compile(r'\[GameModeRunner\] Runner initializing config \S*?([0-9a-f]{8}-[0-9a-f-]{27})')
+CUSTOM_START = re.compile(r'\[GameModeRunner\] Starting with eased-in skill level -?\d+ \(w/o ease in: (-?\d+)')
+CUSTOM_END = re.compile(r"Incrementing Steam stat 'STAT_CUSTOM_TRAINING_COMPLETED' by")
+
+
+def ab_events(lines, mode, state=None):
+    """('start', level) / ('end', None) for runs of one Aimcademy mode, from Player.log lines. mode is a built-in manager name
+    (e.g. TrackTraining) or 'Custom:<id prefix>' for a community training. state carries the current custom config id across calls."""
+    state = state if state is not None else {}
+    out = []
+    custom = mode[len('Custom:'):] if mode.startswith('Custom:') else None
+    for line in lines:
+        if custom is not None:
+            if m := CUSTOM_CONFIG.search(line):
+                state['config'] = m[1]
+            elif not state.get('config', '').startswith(custom):
+                continue
+            elif m := CUSTOM_START.search(line):
+                out.append(('start', int(m[1])))
+            elif CUSTOM_END.search(line):
+                out.append(('end', None))
+            continue
+        m = RUN_START.search(line)
+        if m and m[1] == mode:
+            out.append(('start', int(m[2])))
+        elif (m := RUN_END.search(line)) and m[1] == mode:
+            out.append(('end', None))
+    return out
+
+
+def ab_result(runs):
+    """runs: [(variant, delta)]. Mean delta per variant and an exact permutation p-value for the difference (two-sided)."""
+    import itertools
+    a = [d for v, d in runs if v == 'A']
+    b = [d for v, d in runs if v == 'B']
+    if not a or not b:
+        return None
+    diff = sum(b) / len(b) - sum(a) / len(a)
+    pooled = a + b
+    extreme = total = 0
+    for pick in itertools.combinations(range(len(pooled)), len(b)):
+        bb = [pooled[i] for i in pick]
+        aa = [pooled[i] for i in range(len(pooled)) if i not in pick]
+        total += 1
+        if abs(sum(bb) / len(bb) - sum(aa) / len(aa)) >= abs(diff) - 1e-9:
+            extreme += 1
+    return {'mean_a': sum(a) / len(a), 'mean_b': sum(b) / len(b), 'diff': diff, 'p': extreme / total}
+
+
+def band_share(dev, lo=16, hi=40):
+    """Share of sideways hand distance between lo and hi cm/s (does the run exercise that part of the curve?)."""
+    edges, frames = [0] + dev['speed_edges_cm_s'], dev['axis_x_frames']
+    mids = [(a + b) / 2 for a, b in zip(edges, edges[1:] + [edges[-1] * 1.3])]
+    dist = [f * m for f, m in zip(frames, mids)]
+    inside = sum(d for d, a, b in zip(dist, edges, edges[1:] + [1e9]) if a >= lo and b <= hi)
+    return inside / sum(dist) if sum(dist) else 0.0
+
+
+def abtest(args):
+    """Blind A/B in Aimcademy: A = the live config, B = the same with the sideways table from --b-points. The variant is switched at
+    every run end of --mode in the order ABBABAAB; each run's result is the skill level change (the next run's start level minus its
+    own). Variants are revealed only at the end. The live config is restored on any exit."""
+    cfg = TestConfig()
+    lines_a = cfg.live
+    pts = [tuple(map(float, row.split())) for row in Path(args.b_points).read_text().split('\n') if row.strip()]
+    lines_b = edited_lines(lines_a, {}, xpoints=pts, xnote='abtest-B')
+    for variant, lines in (('A', lines_a), ('B', lines_b)):
+        if write_config_check(lines):
+            print(f'refused: variant {variant} does not validate', file=sys.stderr)
+            return 1
+    order = (AB_ORDER * ((args.runs + len(AB_ORDER) - 1) // len(AB_ORDER)))[:args.runs]
+
+    def apply(variant):
+        err = cfg.write(lines_a if variant == 'A' else lines_b)
+        pid = proxy_pid()
+        if not err and pid:
+            os.kill(pid, signal.SIGUSR1)
+        return err
+
+    log_path, pos, inode, buf, parse_state = Path(args.log), 0, None, '', {}
+    levels, stats_at, shares, started = [], [], {}, False
+    print(f'abtest: {args.runs} runs of {args.mode}; play them back to back, then start one more so the last result is read', flush=True)
+    try:
+        apply(order[0])
+        deadline = time.time() + args.timeout
+        while len(levels) <= args.runs and time.time() < deadline:
+            try:
+                st = log_path.stat()
+            except OSError:
+                time.sleep(1)
+                continue
+            if st.st_ino != inode or st.st_size < pos:           # Aimcademy rewrites Player.log at every launch
+                inode, pos, buf = st.st_ino, (st.st_size if inode is None and not args.from_start else 0), ''
+            if st.st_size > pos:
+                with log_path.open('rb') as f:
+                    f.seek(pos)
+                    chunk = f.read()
+                pos += len(chunk)
+                buf += chunk.decode('utf-8', 'replace')
+                *complete, buf = buf.split('\n')
+                for kind, level in ab_events(complete, args.mode, parse_state):
+                    if kind == 'start':
+                        levels.append(level)
+                        stats_at.append(load_stats())
+                        started = True
+                        print(f'run {len(levels)} started', flush=True)
+                    elif started:
+                        done = len(levels)
+                        end_stats = load_stats()
+                        if done <= args.runs and stats_at[-1] and end_stats:
+                            shares[done - 1] = band_share(counters_minus(main_device(end_stats), main_device(stats_at[-1])))
+                        if done < args.runs:
+                            apply(order[done])
+                        print(f'run {done} ended', flush=True)
+            time.sleep(0.5)
+    finally:
+        err = cfg.write(lines_a)
+        pid = proxy_pid()
+        if not err and pid:
+            os.kill(pid, signal.SIGUSR1)
+        print('live config left as changed elsewhere' if cfg.foreign else 'live config restored', flush=True)
+    runs = [(order[k], levels[k + 1] - levels[k]) for k in range(min(args.runs, len(levels) - 1))]
+    print('\nrun  variant  skill change  close-range share of hand distance')
+    for k, (variant, delta) in enumerate(runs):
+        share = shares.get(k)
+        print(f'{k + 1:>3}  {variant:^7}  {delta:+6d}        {"" if share is None else f"{100 * share:4.0f}%"}')
+    res = ab_result(runs)
+    if not res:
+        print('not enough finished runs for a comparison')
+        return 1
+    print(f'\nA (live) mean {res["mean_a"]:+.1f}, B mean {res["mean_b"]:+.1f}, B - A {res["diff"]:+.1f} skill levels per run; '
+          f'permutation p = {res["p"]:.2f} ({"clear" if res["p"] <= 0.1 else "not clear"} at this sample size)')
+    return 0
+
+
+# ----------------------------------------------------------------------------- tracktest (own close-range tracking test)
+
+TRACK_PAGE = ROOT / 'tracktest.html'
+TRACK_PATH_PAGE = ROOT / 'tracktest-path.js'
+TRACK_ORDER = 'ABBABAABABBA'   # trials 2k and 2k+1 share a target path (seed) and hold one A and one B each
+
+# Scenario payloads are public (the page needs them); the A/B variant stays hidden. Distances in metres, angles in degrees, speeds in
+# degrees/second of target motion. `close` is the original test. `long` sits in the 4-12 cm/s hand-speed band. `flick` alternates sides so
+# the hand stays near the pad centre. `recoil` is a Heavy weapon approximation: sustained upward kicks plus a small horizontal pattern.
+TRACK_SCENARIOS = {
+    'close': {'kind': 'track', 'label': 'Close-range tracking', 'dist': 4.0, 'radius': 0.32, 'az_limit': 25.0,
+              'speed_deg_s': 96.0, 'rev_min': 0.18, 'rev_max': 0.75, 'reverse_prob': 0.78,
+              'boost': 1.6, 'boost_s': 0.4, 'boost_prob': 0.12, 'jump_prob': 0.15, 'jump_height': 1.2, 'jump_s': 0.6,
+              'el_amp': 0, 'el_period': 4},
+    'long': {'kind': 'track', 'label': 'Long-range slow tracking', 'dist_min': 15.0, 'dist_max': 30.0, 'radius': 0.5,
+             'az_limit': 18.0, 'speed_min': 12.0, 'speed_max': 28.0, 'rev_min': 0.6, 'rev_max': 1.5, 'reverse_prob': 0.85,
+             'boost': 1.25, 'boost_s': 0.4, 'boost_prob': 0.10, 'jump_prob': 0, 'jump_height': 0, 'jump_s': 0.6,
+             'el_amp': 1.5, 'el_period': 4.0},
+    'flick': {'kind': 'flick', 'label': 'Flick test', 'dist': 10.0, 'radius': 0.42, 'az_limit': 32.0,
+              'min_angle': 16.0, 'max_angle': 32.0, 'el_limit': 14.0, 'hold_s': 2.2, 'settle_s': 0.3},
+    'recoil': {'kind': 'recoil', 'label': 'Recoil control', 'dist': 12.0, 'radius': 0.5, 'az_limit': 14.0,
+               'speed_deg_s': 16.0, 'rev_min': 0.5, 'rev_max': 1.1, 'reverse_prob': 0.85,
+               'boost': 1.0, 'boost_s': 0.4, 'boost_prob': 0, 'jump_prob': 0, 'jump_height': 0, 'jump_s': 0.6,
+               'el_amp': 1.0, 'el_period': 3.5},
+    # Ranked cashout with the ShAK-50: a Medium/Light strafing at 6-15 m (inside the ShAK's 15 m full-damage range) with ADAD,
+    # slides and jumps while you fire. Target speed 25-55 deg/s = 5.5-6.5 m/s at those distances. The warm-ups size the target
+    # (auto difficulty) so you sit near 50% on target, where the test separates curves best. The body is the hitbox you aim at:
+    # 0.9 m shoulders, 1.8 m tall, so the score is a body hit, not a hit on a dot at the chest.
+    'cashout': {'kind': 'recoil', 'label': 'Cashout fight (close-mid, firing)', 'dist_min': 6.0, 'dist_max': 15.0, 'radius': 0.33,
+                'body': {'half_w': 0.45, 'height': 1.8},
+                'az_limit': 25.0, 'speed_min': 25.0, 'speed_max': 55.0, 'rev_min': 0.25, 'rev_max': 0.8, 'reverse_prob': 0.75,
+                'boost': 1.5, 'boost_s': 0.4, 'boost_prob': 0.10, 'jump_prob': 0.12, 'jump_height': 1.2, 'jump_s': 0.6,
+                'el_amp': 0, 'el_period': 4.0},
+}
+# The cashout fight as a duel: you also move (A/D, C or Ctrl to crouch, Space to jump) and the enemy fires back like a person
+# (sees you 0.22 s late, leads you, reads a regular ADAD rhythm, aims at the centre of a short wiggle). Heavy hitbox and speed.
+# The target strafes at a physical 3.5-5.5 m/s, not a fixed angular speed: at 6 m that is 30-42 deg/s, at 15 m 13-20 deg/s.
+# The room is 12 m wide (arena 6 m each side) so the fight is not decided by a wall. Right mouse = ADS (zoom 1.25x,
+# sensitivity scaled by FOV: an estimate, THE FINALS' exact zoom values are not public).
+# The dodge cues the page shows: the band the model's own grid says is best for a SnapKey input chain (A held, D tapped).
+# The grid (press length x tap period, irregular timing, open arena, 25 seeds) puts the best cell at a 0.20 s press every
+# 0.45 s - 2.2 taps/s, 4.4 direction changes per second - at 47% hits on the player, against 58-64% for a fast 0.10 s press
+# every 0.25 s (4 taps/s) and 52-68% for a slow 1.4 taps/s. A long press on a short period is the worst case (87%): that is a
+# steady one-way strafe, the easiest thing there is to lead.
+DRILL_CUES = {'tap_rate': (1.8, 2.4), 'press_ms': (150, 250), 'rhythm_cv': 0.45}
+TRACK_SCENARIOS['duel'] = dict(TRACK_SCENARIOS['cashout'], label='Cashout duel (move, dodge, fire)', duel=True, snaptap=True, cues=DRILL_CUES,
+                               speed_min=None, speed_max=None, speed_mps_min=3.5, speed_mps_max=5.5,
+                               move={'speed': 4.7, 'accel_tau': 0.07, 'arena': 30.0, 'room': 12.0,
+                                     'crouch_k': 0.55, 'jump_v': 4.2},
+                               enemy={'rate': 8, 'react_s': 0.22, 'lead': 0.8, 'noise_m': 0.12, 'half_w': 0.45, 'height': 1.8,
+                                      'crouch_h': 1.1, 'read_cv': 0.45, 'read_max': 0.8, 'center_window_s': 0.8},
+                               ads={'zoom': 1.25})
+TRACK_SCENARIOS['cashout']['ads'] = {'zoom': 1.25}
+SCENARIO_WEAPON = {'recoil': 'lewis', 'cashout': 'shak', 'duel': 'shak'}
+
+# Sustained-fire approximations for the benchmark weapons (plus a short-burst shotgun). kick_deg is the upward view
+# change per shot; rpm sets the climb rate; sway_deg is the horizontal sine amplitude. Tune these if the feel is off.
+# The recoil model. `kick_deg` is the first shot's view climb (no public per-shot figure for these guns, so it is an estimate;
+# measured pull corrections imply 2.2-2.5 deg/shot for the ShAK). `pattern` is the per-shot vertical sequence
+# that repeats: a real weapon's recoil is a pattern that comes back down, not a staircase that climbs for the whole magazine.
+# The staircase model made the drill 5x harsher than the game (44 deg of climb per 20-round mag, never returned).
+# The pattern's NET climb per magazine is the number to calibrate against a match; the shape is a documented estimate.
+WEAPONS = {
+    'lewis': {'name': 'Lewis Gun', 'rpm': 600, 'kick_deg': 1.6, 'sway_deg': 0.35, 'mag': 47, 'reload_s': 3.0,
+              'pattern': [1.60, 1.31, 1.02, 0.73, 0.44, 0.15, -0.22, -0.58, -0.80, -0.73]},
+    # ShAK-50: 420 RPM, 20 rounds, 2.4 s tactical reload; no public recoil data, so kick_deg is an
+    # estimate until calibrated with `--kick`.
+    'shak': {'name': 'ShAK-50', 'rpm': 420, 'kick_deg': 2.2, 'sway_deg': 0.5, 'mag': 20, 'reload_s': 2.4,
+             'pattern': [2.20, 1.80, 1.40, 1.00, 0.60, 0.20, -0.30, -0.80, -1.10, -1.00]},
+    'ks': {'name': 'KS-23', 'rpm': 75, 'kick_deg': 8.0, 'sway_deg': 1.0, 'mag': 6, 'reload_s': 3.5},
+}
+TRACK_RESULT_KEYS = ('acquire_s', 'overshoot_deg', 'flick_targets', 'flick_hits', 'shots', 'fire_frac',
+                     'kick_deg', 'hand_down_deg', 'corr_ratio', 'ads_frac', 'hit_on_me', 'enemy_shots', 'enemy_hits',
+                     'changes_per_s', 'rhythm_cv', 'interval_s', 'still_frac', 'overlaps', 'overlap_s', 'snaptap',
+                     'dist', 'tgt_speed', 'err_h_deg', 'err_v_deg',
+                     'key_one_frac', 'key_both_frac', 'key_none_frac', 'phys_both_frac', 'key_a_frac', 'key_d_frac',
+                     'press_a_ms', 'press_d_ms', 'presses_a', 'presses_d', 'presses_total', 'press_ms_mean',
+                     'drift_m', 'path_m', 'out_frac', 'wall_frac', 'tap_rate', 'tap_press_ms')
+TRACK_METRICS = {'close': ('err_deg', 'on_target'), 'long': ('err_deg', 'on_target'),
+                 'flick': ('err_deg', 'on_target', 'acquire_s', 'overshoot_deg'),
+                 'recoil': ('err_deg', 'on_target', 'corr_ratio', 'fire_frac'),
+                 'cashout': ('err_deg', 'on_target', 'corr_ratio', 'fire_frac'),
+                 'duel': ('err_deg', 'on_target', 'hit_on_me', 'changes_per_s', 'still_frac')}
+
+
+def track_scenario(name='close', weapon=None, kick=None):
+    """The public scenario payload sent with every trial; for recoil kinds it embeds the weapon's kick pattern (kick overrides it)."""
+    import copy
+    sc = copy.deepcopy(TRACK_SCENARIOS[name])
+    if sc['kind'] == 'recoil':
+        w = dict(WEAPONS[weapon or SCENARIO_WEAPON.get(name, 'lewis')])
+        if kick:
+            w['kick_deg'] = kick
+        sc['weapon'] = w['name']
+        sc['recoil'] = dict(w)
+    return sc
+
+
+def auto_difficulty(scen, on_target, goal=0.5):
+    """Warm-up difficulty step: grow the target when on-target is under the goal, shrink it when over (bounded steps), so the
+    scored trials sit near 50% on target, where differences between curves show best. A round target scales its radius; a body
+    target scales both dimensions (a training aid; the scored duel uses the real body). Scored trials never change it."""
+    factor = 1.4 if on_target <= 0 else min(1.4, max(0.7, (goal / on_target) ** 0.5))
+    body = scen.get('body')
+    if body:
+        body['half_w'] = round(min(0.75, max(0.25, body['half_w'] * factor)), 3)
+        body['height'] = round(min(2.4, max(1.0, body['height'] * factor)), 3)
+        return body['half_w']
+    scen['radius'] = round(min(1.2, max(0.15, scen['radius'] * factor)), 3)
+    return scen['radius']
+
+
+def track_plan(trials, seed0):
+    """Scored trials: variant and seed per trial; each consecutive pair is one A and one B on the same target path."""
+    order = (TRACK_ORDER * ((trials + len(TRACK_ORDER) - 1) // len(TRACK_ORDER)))[:trials]
+    return [{'variant': order[k], 'seed': seed0 + k // 2} for k in range(trials)]
+
+
+def paired_result(results, metrics=('err_deg', 'on_target')):
+    """results: per scored trial {'variant', 'seed', ...metrics}. Per seed pair B - A, means, exact sign-flip p.
+    `metrics` selects the keys to compare; err_deg/on_target keep their historical short names (err/on)."""
+    import itertools
+    pairs = {}
+    for r in results:
+        pairs.setdefault(r['seed'], {})[r['variant']] = r
+    complete = [p for p in pairs.values() if 'A' in p and 'B' in p]
+    if not complete:
+        return None
+    out = {'pairs': len(complete)}
+    for metric in metrics:
+        if not all(metric in p['A'] and metric in p['B'] for p in complete):
+            continue
+        d = [p['B'][metric] - p['A'][metric] for p in complete]
+        mean = sum(d) / len(d)
+        extreme = sum(1 for signs in itertools.product((1, -1), repeat=len(d))
+                      if abs(sum(s * x for s, x in zip(signs, d)) / len(d)) >= abs(mean) - 1e-12)
+        name = {'err_deg': 'err', 'on_target': 'on'}.get(metric, metric)
+        out[f'{name}_diff'], out[f'{name}_p'] = mean, extreme / 2 ** len(d)
+    for v in 'AB':
+        rs = [r for r in results if r['variant'] == v]
+        for metric in metrics:
+            vals = [r[metric] for r in rs if metric in r]
+            if vals:
+                name = {'err_deg': 'err', 'on_target': 'on'}.get(metric, metric)
+                out[f'{name}_{v}'] = sum(vals) / len(vals)
+    return out
+
+
+def tracktest(args):
+    """Serve the aim-curve test (127.0.0.1) and run a blind paired A/B: A = the live config, B = it with --b-points as the sideways
+    table and/or --b-set config keys changed. `--scenario` picks close/long/flick/recoil. The curve is forced on (mode always) only during
+    calibration and trials; the live config is restored on every exit."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import random
+    import threading
+    cfg = TestConfig()
+    lines_live = cfg.live
+    pts = None
+    if getattr(args, 'b_points', None):
+        pts = [tuple(map(float, row.split())) for row in Path(args.b_points).read_text().split('\n') if row.strip()]
+    b_set = {}
+    for item in getattr(args, 'b_set', None) or []:
+        key, sep, value = item.partition('=')
+        if not sep or not key.strip():
+            print(f'refused: --b-set needs KEY=VALUE, got {item!r}', file=sys.stderr)
+            return 1
+        b_set[key.strip()] = value.strip()
+    if pts is None and not b_set:
+        print('refused: variant B needs --b-points and/or --b-set', file=sys.stderr)
+        return 1
+    updates = {**b_set, 'mode': 'always'}
+    variants = {'A': edited_lines(lines_live, {'mode': 'always'}),
+                'B': edited_lines(lines_live, updates, xpoints=pts, xnote='tracktest-B' if pts is not None else None)}
+    if variants['A'] == variants['B']:
+        print('refused: variant B is identical to A', file=sys.stderr)
+        return 1
+    for name, lines in variants.items():
+        if err := write_config_check(lines):
+            print(f'refused: variant {name} does not validate: {err}', file=sys.stderr)
+            return 1
+    scen = track_scenario(getattr(args, 'scenario', 'close'), getattr(args, 'weapon', None), getattr(args, 'kick', None))
+    auto = getattr(args, 'auto_difficulty', None)
+    if auto is None:
+        auto = scen['kind'] in ('track', 'recoil') and getattr(args, 'scenario', 'close') == 'cashout'
+    plan = track_plan(args.trials, random.Random(args.seed).randrange(1, 1 << 30))
+    st = {'warm': 0, 'k': 0, 'results': [], 'cal': None, 'own_proxy': None, 'trial_stats': None, 'shares': {},
+          'last': time.time(), 'done': threading.Event(), 'current': None}
+    lock = threading.Lock()
+
+    def apply(lines):
+        if cfg.write(lines):
+            return
+        pid = proxy_pid()
+        if pid:
+            os.kill(pid, signal.SIGUSR1)
+            time.sleep(0.25)
+
+    def ensure_proxy():
+        if proxy_pid() or args.no_proxy:
+            return
+        env = dict(os.environ)
+        if sig := hypr_signature():
+            env['HYPRLAND_INSTANCE_SIGNATURE'] = sig
+        st['own_proxy'] = subprocess.Popen([str(BIN), '--config', str(CONFIG)], env=env)
+        STATE.mkdir(parents=True, exist_ok=True)
+        PIDFILE.write_text(str(st['own_proxy'].pid))
+        time.sleep(1.0)
+
+    def out_counts():
+        stats = load_stats()
+        return sum(d.get('out_counts', 0) for d in stats.get('devices', [])) if stats else None
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def reply(self, obj=None, body=None, ctype='application/json'):
+            data = body if body is not None else json.dumps(obj).encode()
+            try:
+                self.send_response(200)
+                self.send_header('Content-Type', ctype)
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass                                        # the page closed the tab mid-request; not an error
+
+        def do_GET(self):
+            if self.path in ('/', '/index.html'):
+                ensure_proxy()
+                self.reply(body=TRACK_PAGE.read_bytes(), ctype='text/html; charset=utf-8')
+                return
+            if self.path == '/tracktest-path.js':
+                self.reply(body=TRACK_PATH_PAGE.read_bytes(), ctype='application/javascript; charset=utf-8')
+                return
+            self.send_error(404)
+
+        def do_POST(self):
+            size = int(self.headers.get('Content-Length') or 0)
+            try:
+                req = json.loads(self.rfile.read(size) or b'{}')
+            except ValueError:
+                self.send_error(400)
+                return
+            with lock:
+                st['last'] = time.time()
+                self.reply(route(self.path, req))
+
+    def route(path, req):
+        if path == '/calibrate':
+            if req.get('phase') == 'start':
+                apply(variants['A'])
+                st['cal'] = out_counts()
+                return {'ok': True}
+            emitted = (out_counts() or 0) - (st['cal'] or 0)
+            apply(lines_live)
+            page = float(req.get('counts') or 0)
+            scale = emitted / page if page > 0 and emitted > 0 else 1.0
+            st['scale'] = scale
+            return {'scale': scale if 0.2 <= scale <= 5 else 1.0, 'emitted': emitted, 'page': page}
+        if path == '/next':
+            if st['warm'] < args.warmups:
+                st['warm'] += 1
+                st['current'] = {'id': f'w{st["warm"]}', 'variant': 'A', 'seed': 1000 + st['warm'], 'warmup': True, 'scenario': scen}
+                return {'id': st['current']['id'], 'seed': st['current']['seed'], 'warmup': True, 'index': st['warm'],
+                        'warmups': args.warmups, 'scenario': scen}
+            if st['k'] >= len(plan):
+                st['done'].set()
+                return {'done': True}
+            trial = dict(plan[st['k']], id=f't{st["k"] + 1}', index=st['k'] + 1, scenario=scen)
+            st['k'] += 1
+            st['current'] = trial
+            return {'id': trial['id'], 'seed': trial['seed'], 'index': trial['index'], 'total': len(plan), 'scenario': scen}
+        if path == '/go':
+            apply(variants[st['current']['variant']])
+            st['trial_stats'] = load_stats()
+            return {'ok': True}
+        if path == '/pause':
+            apply(lines_live)
+            return {'ok': True}
+        if path == '/result':
+            end = load_stats()
+            apply(lines_live)
+            cur = st['current']
+            if cur and req.get('id') == cur['id'] and not cur.get('warmup'):
+                entry = {'variant': cur['variant'], 'seed': cur['seed'], 'err_deg': float(req['err_deg']),
+                         'on_target': float(req['on_target'])}
+                for key in TRACK_RESULT_KEYS:
+                    if key in req:
+                        try:
+                            entry[key] = float(req[key])
+                        except (TypeError, ValueError):
+                            pass
+                st['results'].append(entry)
+                if st['trial_stats'] and end:
+                    st['shares'][cur['id']] = band_share(counters_minus(main_device(end), main_device(st['trial_stats'])))
+            elif cur and req.get('id') == cur['id'] and cur.get('warmup') and auto:
+                auto_difficulty(scen, float(req.get('on_target') or 0))
+                st.setdefault('difficulty', []).append({'warmup': cur['id'], 'on_target': float(req.get('on_target') or 0),
+                                                        'next_radius': scen.get('radius'), 'next_body': scen.get('body')})
+            return {'ok': True}
+        return {'error': 'unknown'}
+
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f'tracktest: open http://127.0.0.1:{args.port}/ (Chromium recommended: chromium --app=http://127.0.0.1:{args.port}/)', flush=True)
+    try:
+        while not st['done'].wait(1):
+            if time.time() - st['last'] > args.idle_timeout:
+                print('tracktest: idle too long, stopping', flush=True)
+                break
+    finally:
+        server.shutdown()
+        if cfg.write(lines_live) is None and proxy_pid():
+            os.kill(proxy_pid(), signal.SIGUSR1)
+        if st['own_proxy']:
+            st['own_proxy'].terminate()
+            try:
+                st['own_proxy'].wait(5)
+            except subprocess.TimeoutExpired:
+                st['own_proxy'].kill()
+            PIDFILE.unlink(missing_ok=True)
+        print('live config restored', flush=True)
+    results = st['results']
+    name = getattr(args, 'scenario', 'close')
+    print(f'\nscenario: {scen["label"]}' + (f' ({scen["weapon"]})' if scen.get('weapon') else ''))
+    print(f'calibration: browser/proxy count scale {st.get("scale", float("nan")):.3f} (1.0 = the page sees the proxy output exactly)')
+    print('trial  variant  path  aim error  on target  close-range share')
+    for k, r in enumerate(results):
+        share = st['shares'].get(f't{k + 1}')
+        print(f'{k + 1:>5}  {r["variant"]:^7}  {r["seed"] % 1000:4d}  {r["err_deg"]:6.2f} deg  {100 * r["on_target"]:6.1f}%   '
+              f'{"" if share is None else f"{100 * share:4.0f}%"}')
+    res = paired_result(results, TRACK_METRICS.get(name, ('err_deg', 'on_target')))
+    report = {'plan': plan, 'results': results, 'shares': st['shares'], 'analysis': res,
+              'scenario': scen, 'b_points': pts, 'b_set': b_set}
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE / f'tracktest-{time.strftime("%Y%m%d-%H%M%S")}.json').write_text(json.dumps(report, indent=1))
+    if not res:
+        print('not enough paired trials for a comparison')
+        return 1
+    print(f'\n{res["pairs"]} paired paths. Aim error: A {res["err_A"]:.2f} deg, B {res["err_B"]:.2f} deg (B - A {res["err_diff"]:+.2f}, '
+          f'p = {res["err_p"]:.2f}). On target: A {100 * res["on_A"]:.1f}%, B {100 * res["on_B"]:.1f}% '
+          f'(B - A {100 * res["on_diff"]:+.1f} points, p = {res["on_p"]:.2f}).')
+    if 'acquire_s_A' in res:
+        print(f'Acquisition: A {res["acquire_s_A"]:.2f} s, B {res["acquire_s_B"]:.2f} s '
+              f'(B - A {res["acquire_s_diff"]:+.2f}, p = {res["acquire_s_p"]:.2f}).')
+    if 'overshoot_deg_A' in res:
+        print(f'Overshoot: A {res["overshoot_deg_A"]:.2f} deg, B {res["overshoot_deg_B"]:.2f} deg '
+              f'(B - A {res["overshoot_deg_diff"]:+.2f}, p = {res["overshoot_deg_p"]:.2f}).')
+    if 'corr_ratio_A' in res:
+        print(f'Down-correction ratio: A {res["corr_ratio_A"]:.2f}, B {res["corr_ratio_B"]:.2f} '
+              f'(B - A {res["corr_ratio_diff"]:+.2f}, p = {res["corr_ratio_p"]:.2f}).')
+    if 'fire_frac_A' in res:
+        print(f'Trigger held: A {100 * res["fire_frac_A"]:.0f}%, B {100 * res["fire_frac_B"]:.0f}% '
+              f'(B - A {100 * res["fire_frac_diff"]:+.0f} points, p = {res["fire_frac_p"]:.2f}).')
+    shots = {v: [r['shots'] for r in results if r['variant'] == v and 'shots' in r] for v in 'AB'}
+    if shots['A'] or shots['B']:
+        print('Shots: ' + ', '.join(f'{v} {sum(xs) / len(xs):.0f}' for v, xs in shots.items() if xs))
+    return 0
+
+
+# ----------------------------------------------------------------------------- drill (training with progress tracking)
+
+DRILL_HISTORY = STATE / 'drill-history.json'
+# 3: the path RNG is mixed (mulberry32), so every round gets its own target distance and speed; the 6-15 m range the scenario
+# promises now actually happens. Older sessions used the old RNG (every duel at ~9.85 m) and are not comparable.
+DRILL_MODEL = 6
+# 6: the duel no longer clips the player to a 12 m room. A one-way strafe pattern (hold A, tap D - which is what the SnapKey is
+# FOR) walked into that wall and stood there with the velocity zeroed, and the wall decided the fight: the same pattern scored
+# 54% hits on the player in an open arena and 76% in the 12 m room. The room is now measured (how much of the round the pattern
+# takes you outside a 12 m room) instead of enforced. 5: all six duels use the SnapKey chain (the raw A/D arm is
+# opt-in). 4: the recoil is a repeating pattern (net climb per magazine) instead of a monotonic staircase, which was 5x harsher
+# than the game. 3: the path RNG is mulberry32, so every round gets its own distance and speed.
+# Fixed battery on fixed paths, so every session is the same drill and scores compare across days. The duels can alternate snap tap
+# on/off (emulated in the page) to measure what it does for your key habits.
+# The battery defaults to SnapKey (A/D last-input priority with held-key restoration): hold A
+# and press D to go right, hold A alone to go left, and the game never sees two keys.
+# The "raw A/D" arm (both keys down stops you) is opt-in via `--arms both`.
+DRILL_BATTERY = (('duel', {'snaptap': True}), ('duel', {'snaptap': True}), ('duel', {'snaptap': True}),
+                 ('duel', {'snaptap': True}), ('duel', {'snaptap': True}), ('duel', {'snaptap': True}),
+                 ('flick', {}), ('flick', {}))
+DRILL_BATTERY_BOTH = (('duel', {'snaptap': True}), ('duel', {'snaptap': False}), ('duel', {'snaptap': True}),
+                      ('duel', {'snaptap': False}), ('flick', {}), ('flick', {}))
+DRILL_SEEDS = (7101, 7102, 7103, 7104, 7105, 7106, 7107, 7108)
+DRILL_DIST_BANDS = ((6.0, 9.0), (9.0, 12.0), (12.0, 16.0))
+# The training ladder runs from 2.5 m to 15 m, so its own bands cover the range its levels can produce.
+TRAIN_DIST_BANDS = ((2.5, 5.0), (5.0, 8.0), (8.0, 11.0), (11.0, 16.0))
+
+# Adaptive training mode (`finals-accel train`): the level follows your accuracy. The body stays a real body;
+# the difficulty is the distance and the target's physical speed, so every level is a fight that could happen in-game.
+# Level 0 is a close, slow target; level 10 is the drill's hardest case.
+TRAIN_HISTORY = STATE / 'train-history.json'
+# 6: the same room change as the drill, so the training sessions before it are not comparable and the level must carry over
+# instead of resetting. 5: the same battery change as the drill (six SnapKey duels + two flicks).
+TRAIN_MODEL = 6
+TRAIN_LEVEL_MIN, TRAIN_LEVEL_MAX = 0.0, 10.0
+# The ladder starts at level 2 (5.0 m and 1.5 m/s): level 0 is a 2.5 m target that is almost impossible to miss, which teaches
+# nothing, and level 2 is the first level where his 6 degree tracking error is a real fight.
+TRAIN_START_LEVEL = 2.0
+TRAIN_GOAL_LO, TRAIN_GOAL_HI = 0.30, 0.60     # on-target band: inside it the level stays, outside it the level moves
+TRAIN_STEP_DOWN, TRAIN_STEP_UP = 0.8, 0.5   # easier / harder
+TRAIN_TRENDS = (('duel', 'level', 'Level (higher = harder)', 1, '', 'up'),
+                ('duel', 'on_target', 'Your aim: on the body', 100, '%', 'up'),
+                ('duel', 'err_h_deg', 'Aim error sideways (tracking)', 1, ' deg', 'down'),
+                ('duel_snapkey', 'hit_on_me', 'Enemy hits on you', 100, '%', 'down'),
+                ('duel_snapkey', 'out_frac', 'Outside a 12 m room', 100, '%', 'down'),
+                ('duel_snapkey', 'drift_m', 'Drift across the room (signed)', 1, ' m', None),
+                ('duel_snapkey', 'key_none_frac', 'No strafe key down (you stop)', 100, '%', 'down'),
+                ('duel_snapkey', 'changes_per_s', 'Direction changes per second (3-4, irregular)', 1, '', None),
+                ('duel_snapkey', 'tap_rate', 'Tap pace (taps/s, aim 1.8-2.4)', 1, '', None),
+                ('duel_snapkey', 'tap_press_ms', 'Flick length (ms, aim 150-250)', 1, '', None),
+                ('duel_snapkey', 'rhythm_cv', 'Rhythm irregularity (aim 0.45+)', 1, '', 'up'),
+                ('flick', 'acquire_s', 'Flick: time to target', 1, ' s', 'down'),
+                ('flick', 'flick_hits', 'Flick: targets acquired', 1, '', 'up'))
+
+
+def train_level_params(level):
+    """(distance in m, target speed in m/s) for a level on the training ladder.
+    Level 0: close, slow target (2.5 m and 0.5 m/s) - at 2.5 m the body's angular half-width is about 10 degrees;
+    Level 10: hardest case (15.0 m and 5.5 m/s) - at 15 m it is 1.7 degrees."""
+    t = max(TRAIN_LEVEL_MIN, min(TRAIN_LEVEL_MAX, level)) / TRAIN_LEVEL_MAX
+    return 2.5 + 12.5 * t, 0.5 + 5.0 * t
+
+
+def train_next_level(level, on_target):
+    """The level after a round: easier when missing, harder when too easy, steady inside the band.
+    The band is wider because one 20 s round is noisy, and the step is proportional so a bad round is corrected hard and a good one is not punished."""
+    if on_target < TRAIN_GOAL_LO:      # missing: go easier, proportionally to how much
+        level -= TRAIN_STEP_DOWN * (TRAIN_GOAL_LO - on_target) / TRAIN_GOAL_LO
+    elif on_target > TRAIN_GOAL_HI:    # too easy: go harder, proportionally
+        level += TRAIN_STEP_UP * (on_target - TRAIN_GOAL_HI) / (1.0 - TRAIN_GOAL_HI)
+    # inside the band: hold
+    return max(TRAIN_LEVEL_MIN, min(TRAIN_LEVEL_MAX, level))
+
+
+def train_scenario(name, level, overrides=None, weapon=None):
+    """The scenario payload for a level: the distance and the target's speed follow the ladder, the body stays real."""
+    sc = track_scenario(name, weapon=weapon)
+    dist, speed = train_level_params(level)
+    if name == 'flick':
+        sc['dist'] = dist
+    else:
+        sc['dist_min'] = sc['dist_max'] = dist
+        sc['speed_mps_min'] = sc['speed_mps_max'] = speed
+        sc['speed_min'] = sc['speed_max'] = None
+    sc.update(overrides or {})
+    return sc
+# The dodging metrics (the enemy's hit rate, speed under 0.6 m/s, direction changes per second, rhythm irregularity, seconds with both keys held, no strafe key down, both keys physically down, strafe presses per round, the drift across the room and the time stuck against the wall) are reported for the priority arm only, because averaging it with the vanilla counterfactual hides both.
+DRILL_TRENDS = (('duel', 'on_target', 'Your aim: on the body', 100, '%', 'up'),
+                ('duel', 'err_h_deg', 'Aim error sideways (tracking)', 1, ' deg', 'down'),
+                ('duel', 'err_v_deg', 'Aim error up/down (recoil)', 1, ' deg', 'down'),
+                ('duel_snapkey', 'hit_on_me', 'Enemy hits on you', 100, '%', 'down'),
+                ('duel_snapkey', 'out_frac', 'Outside a 12 m room', 100, '%', 'down'),
+                ('duel_snapkey', 'drift_m', 'Drift across the room (signed)', 1, ' m', None),
+                ('duel_snapkey', 'still_frac', 'Speed under 0.6 m/s', 100, '%', 'down'),
+                ('duel_snapkey', 'key_none_frac', 'No strafe key down (you stop)', 100, '%', 'down'),
+                ('duel_snapkey', 'phys_both_frac', 'Both keys physically down (overlap)', 100, '%', 'down'),
+                ('duel_snapkey', 'presses_total', 'Strafe presses per round', 1, '', None),
+                ('duel_snapkey', 'changes_per_s', 'Direction changes per second (3-4, irregular)', 1, '', None),
+                ('duel_snapkey', 'tap_rate', 'Tap pace (taps/s, aim 1.8-2.4)', 1, '', None),
+                ('duel_snapkey', 'tap_press_ms', 'Flick length (ms, aim 150-250)', 1, '', None),
+                ('duel_snapkey', 'rhythm_cv', 'Rhythm irregularity (aim 0.45+, 0 = readable)', 1, '', 'up'),
+                ('duel_snapkey', 'overlap_s', 'Seconds with A and D both held (per round)', 1, ' s', None),
+                ('flick', 'acquire_s', 'Flick: time to target', 1, ' s', 'down'),
+                ('flick', 'overshoot_deg', 'Flick: overshoot', 1, ' deg', 'down'))
+
+
+def write_history(path, history):
+    """Write the session history atomically: a temp file next to it, then a rename. A crash mid-write must not leave a
+    truncated file that would silently drop every session."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + '.tmp')
+    tmp.write_text(json.dumps(history, indent=1))
+    tmp.replace(path)
+
+
+def drill_history():
+    try:
+        return json.loads(DRILL_HISTORY.read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def drill_summary(results):
+    """Mean of every recorded metric per scenario, plus the duels split by snap tap on/off."""
+    out = {}
+    groups = {}
+    for r in results:
+        groups.setdefault(r['scenario'], []).append(r)
+        if r['scenario'] == 'duel':
+            groups.setdefault('duel_snapkey' if r.get('snaptap') else 'duel_raw', []).append(r)
+    for name, rs in groups.items():
+        keys = sorted({k for r in rs for k, v in r.items() if isinstance(v, (int, float)) and k not in ('seed', 'snaptap')})
+        out[name] = {k: sum(r[k] for r in rs if k in r) / max(1, sum(1 for r in rs if k in r)) for k in keys}
+    return out
+
+
+def drill_distance_bands(history, model=DRILL_MODEL, bands=None):
+    """Aim on the body per target-distance band, over every session on the current model. A far target is a smaller body, so the
+    aim number is only readable next to the distance; the bands separate 'cannot track at range' from 'cannot track at all'."""
+    bands = bands or DRILL_DIST_BANDS
+    buckets = {band: [] for band in bands}
+    for h in history:
+        if h.get('model') != model:
+            continue
+        for r in h.get('results', []):
+            if r.get('scenario') != 'duel' or r.get('dist') is None:
+                continue
+            for band in bands:
+                if band[0] <= r['dist'] < band[1]:
+                    buckets[band].append(r['on_target'])
+                    break
+    out = []
+    for band in bands:
+        vals = buckets[band]
+        if vals:
+            out.append([f'{band[0]:g}-{band[1]:g} m', sum(vals) / len(vals), len(vals)])
+    return out
+
+
+def drill_lines(history, last=8, trends=None, model=DRILL_MODEL, bands=None):
+    """Progress table: this session against the previous one and your best, for each tracked metric. Sessions from an older
+    target model are skipped, because their numbers mean something else."""
+    history = [h for h in history if h.get('model') == model]
+    lines = []
+    for scen, key, label, k, unit, better in (trends or DRILL_TRENDS):
+        vals = [(h.get('summary') or {}).get(scen, {}).get(key) for h in history[-last:]]
+        vals = [v for v in vals if v is not None]
+        if not vals:
+            continue
+        now, prev = vals[-1], (vals[-2] if len(vals) > 1 else None)
+        best = (max(vals) if better == 'up' else min(vals)) if better else None
+        cell = lambda v: f'{v * k:.1f}{unit}' if v is not None else '-'  # noqa: E731
+        lines.append(f'{label:<48} now {cell(now):>8}   previous {cell(prev):>8}   best {cell(best):>8}   '
+                     f'trend {" ".join(cell(v) for v in vals)}')
+    bands = drill_distance_bands(history, model, bands)
+    if bands:
+        lines.append('Aim on the body by target distance: ' +
+                     '   '.join(f'{label} {value * 100:.1f}% (n={n})' for label, value, n in bands))
+    return lines
+
+
+def drill_session_lines(session):
+    """One line per round of a stored session: what it was, how the aim went, where the target was and how it moved, and what
+    the dodging looked like. The same detail the page shows at the end of a drill."""
+    lines = []
+    physical = session.get('key_accounting') != 'game-visible'   # older sessions stored the hands, not the game
+    for i, r in enumerate(session.get('results', []), 1):
+        tgt = f"{r['dist']:.1f} m" if r.get('dist') is not None else '-'
+        if r.get('tgt_speed'):
+            tgt += f" / {r['tgt_speed']:.1f} m/s"
+        if r.get('scenario') == 'duel':
+            what = 'duel' + (f" L{r['level']:.1f}" if r.get('level') is not None else '') + ', ' + ('SnapKey' if r.get('snaptap') else 'raw A/D')
+            notes = (f"{r.get('changes_per_s', 0):.1f} changes/s, {100 * r.get('still_frac', 0):.0f}% under 0.6 m/s, "
+                     f"{r.get('overlap_s', 0):.1f} s both keys")
+            if r.get('tap_rate') is not None:
+                notes += (f" | pace {r['tap_rate']:.2f} taps/s, flick {r.get('tap_press_ms', 0):.0f} ms, "
+                          f"rhythm {r.get('rhythm_cv', 0):.2f}")
+            if r.get('drift_m') is not None:
+                notes += (f", drift {r['drift_m']:+.1f} m across the room, {100 * r.get('out_frac', 0):.0f}% outside a 12 m room")
+            if r.get('shots'):
+                notes += (f" | model: {r.get('kick_deg', 0):.1f} deg net climb over the round, pulled {r.get('hand_down_deg', 0) / r['shots']:.2f} deg/shot"
+                          f" (nominal mouse deg, ratio {r.get('corr_ratio', 0):.2f})")
+            if r.get('key_none_frac') is not None:
+                notes += (f" | game sees {100 * r['key_none_frac']:.0f}% no key, "
+                          f"{100 * r.get('phys_both_frac', r.get('key_both_frac', 0)):.0f}% overlap, "
+                          f"A {100 * r.get('key_a_frac', 0):.0f}% D {100 * r.get('key_d_frac', 0):.0f}%, "
+                          f"{r.get('presses_total', 0):.0f} presses{' (hands)' if physical else ''}")
+        else:
+            what = 'flick'
+            notes = f"{r.get('acquire_s', 0):.2f} s to hit, {r.get('overshoot_deg', 0):.1f} deg over, " \
+                    f"{r.get('flick_hits', 0):.0f}/{r.get('flick_targets', 0):.0f} acquired"
+        hit = f"{100 * r['hit_on_me']:.0f}% hit on you" if r.get('hit_on_me') is not None else '-'
+        split = (f" (h {r['err_h_deg']:.1f} v {r['err_v_deg']:.1f})"
+                 if r.get('err_h_deg') is not None and r.get('err_v_deg') is not None else '')
+        lines.append(f"  {i}. {what:<20} aim {100 * r['on_target']:>5.1f}%{split:<18} err {r['err_deg']:>5.2f} deg  "
+                     f"target {tgt:<16} {hit:<18} {notes}")
+    return lines
+
+
+def drill(args, mode='drill'):
+    """Training drill with progress tracking: the fixed battery (cashout duels with snap tap on/off, flicks) on the live curve.
+    Each session is appended to drill-history.json; the page shows your progress at the end; `--history` prints it here.
+    mode='train' is the adaptive variant: the same battery, but the level (distance and target speed) follows your
+    accuracy and the session history is kept in train-history.json."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+    adaptive = mode == 'train'
+    history_file = TRAIN_HISTORY if adaptive else DRILL_HISTORY
+    model = TRAIN_MODEL if adaptive else DRILL_MODEL
+    trends = TRAIN_TRENDS if adaptive else DRILL_TRENDS
+
+    def history_read():
+        try:
+            return json.loads(history_file.read_text())
+        except (OSError, ValueError):
+            return []
+
+    if args.history:
+        hist = history_read()
+        current = [h for h in hist if h.get('model') == model]
+        older = len(hist) - len(current)
+        print(f'{len(current)} {"training" if adaptive else "drill"} sessions on the current target model' +
+              (f', last {current[-1]["date"]}' if current else '') +
+              (f' ({older} older session{"s" if older != 1 else ""} not comparable)' if older else ''))
+        for line in drill_lines(hist, trends=trends, model=model,
+                                bands=TRAIN_DIST_BANDS if adaptive else DRILL_DIST_BANDS):
+            print(line)
+        if current:
+            print(f'\nLast session ({current[-1]["date"]}'
+                  + (f', {current[-1]["weapon"]}' if current[-1].get('weapon') else '')
+                  + '), round by round:')
+            for line in drill_session_lines(current[-1]):
+                print(line)
+        older_sessions = [h for h in hist if h.get('model') != model]
+        if older_sessions:
+            print('\nOlder sessions (older target model, not comparable with the numbers above):')
+            for h in older_sessions[-3:]:
+                print(f"{h.get('date')} (model {h.get('model', 1)}):")
+                for line in drill_session_lines(h):
+                    print(line)
+        return 0
+    cfg = TestConfig()
+    lines_live = cfg.live
+    lines_on = edited_lines(lines_live, {'mode': 'always'})
+    weapon = getattr(args, 'weapon', None) or 'lewis'
+    battery = DRILL_BATTERY_BOTH if getattr(args, 'arms', 'snapkey') == 'both' else DRILL_BATTERY
+    plan = []
+    for i, (name, overrides) in enumerate(battery):
+        sc = track_scenario(name, weapon=weapon)
+        sc.update(overrides)
+        plan.append({'scenario': name, 'seed': DRILL_SEEDS[i], 'payload': sc, 'snaptap': bool(sc.get('snaptap'))})
+    level = TRAIN_START_LEVEL
+    if adaptive:
+        # The level carries over from the last training session whatever target model it used: a model bump must not
+        # reset your progress.
+        past = [h for h in history_read() if h.get('level_end') is not None]
+        if past:
+            level = past[-1].get('level_end', TRAIN_START_LEVEL)
+    warm = dict(track_scenario('duel', weapon=weapon), snaptap=True)
+    if adaptive:
+        warm = train_scenario('duel', level, {'snaptap': True}, weapon=weapon)
+    st = {'k': 0, 'warm': 0, 'results': [], 'cal': None, 'own_proxy': None, 'current': None, 'last': time.time(),
+          'done': threading.Event(), 'scale': None, 'history_served': threading.Event(),
+          'level': level, 'level_start': level, 'pair': []}
+    lock = threading.Lock()
+
+    def apply(lines):
+        if cfg.write(lines) is None and proxy_pid():
+            os.kill(proxy_pid(), signal.SIGUSR1)
+            time.sleep(0.25)
+
+    def ensure_proxy():
+        if proxy_pid() or args.no_proxy:
+            return
+        env = dict(os.environ)
+        if sig := hypr_signature():
+            env['HYPRLAND_INSTANCE_SIGNATURE'] = sig
+        st['own_proxy'] = subprocess.Popen([str(BIN), '--config', str(CONFIG)], env=env)
+        STATE.mkdir(parents=True, exist_ok=True)
+        PIDFILE.write_text(str(st['own_proxy'].pid))
+        time.sleep(1.0)
+
+    def out_counts():
+        stats = load_stats()
+        return sum(d.get('out_counts', 0) for d in stats.get('devices', [])) if stats else None
+
+    def finish():
+        if st['results'] and not st.get('saved'):
+            hist = history_read()
+            record = {'date': time.strftime('%Y-%m-%d %H:%M'), 'unix': time.time(), 'model': model,
+                      'results': st['results'], 'summary': drill_summary(st['results']), 'calibration_scale': st['scale']}
+            record['key_accounting'] = 'game-visible'     # the key split is what the game sees; older sessions stored the hands
+            record['weapon'] = weapon                     # a different gun is a different fight: not comparable
+            if adaptive:
+                record['mode'] = 'train'
+                record['level_start'] = st['level_start']
+                record['level_end'] = st['level']
+            hist.append(record)
+            STATE.mkdir(parents=True, exist_ok=True)
+            write_history(history_file, hist)          # atomic: a half-written file would lose every session
+            st['saved'] = True
+        st['done'].set()
+
+    def route(path, req):
+        if path == '/calibrate':
+            if req.get('phase') == 'start':
+                apply(lines_on)
+                st['cal'] = out_counts()
+                return {'ok': True}
+            emitted = (out_counts() or 0) - (st['cal'] or 0)
+            apply(lines_live)
+            page = float(req.get('counts') or 0)
+            scale = emitted / page if page > 0 and emitted > 0 else 1.0
+            st['scale'] = scale
+            return {'scale': scale if 0.2 <= scale <= 5 else 1.0}
+        if path == '/next':
+            if st['warm'] < args.warmups:
+                st['warm'] += 1
+                st['current'] = {'id': f'w{st["warm"]}', 'warmup': True}
+                return {'id': st['current']['id'], 'seed': 7100, 'warmup': True, 'index': st['warm'], 'warmups': args.warmups,
+                        'scenario': warm, 'drill': True}
+            if st['k'] >= len(plan):
+                finish()
+                return {'done': True, 'drill': True}
+            item = plan[st['k']]
+            st['k'] += 1
+            st['current'] = dict(item, id=f'd{st["k"]}')
+            if adaptive:
+                # The payload follows the level: the same fight, closer and slower when the level is low.
+                overrides = {'snaptap': item['snaptap']}
+                st['current']['payload'] = train_scenario(item['scenario'], st['level'], overrides, weapon=weapon)
+                st['current']['level'] = st['level']
+            return {'id': st['current']['id'], 'seed': item['seed'], 'index': st['k'], 'total': len(plan),
+                    'scenario': st['current']['payload'], 'drill': True}
+        if path == '/go':
+            apply(lines_on)
+            return {'ok': True}
+        if path in ('/pause', '/result'):
+            apply(lines_live)
+            cur = st['current']
+            if path == '/result' and cur and req.get('id') == cur['id'] and not cur.get('warmup'):
+                entry = {'scenario': cur['scenario'], 'seed': cur['seed'], 'snaptap': cur['snaptap'],
+                         'err_deg': float(req['err_deg']), 'on_target': float(req['on_target'])}
+                if adaptive:
+                    entry['level'] = cur.get('level', st['level'])
+                for key in TRACK_RESULT_KEYS:
+                    if isinstance(req.get(key), (int, float)):
+                        entry[key] = float(req[key])
+                st['results'].append(entry)
+                if adaptive and cur['scenario'] == 'duel':
+                    # The level moves after every pair of duels, so a pair is fought at the same difficulty.
+                    st['pair'].append(entry['on_target'])
+                    if len(st['pair']) >= 2:
+                        st['level'] = train_next_level(st['level'], sum(st['pair']) / len(st['pair']))
+                        st['pair'] = []
+            return {'ok': True}
+        return {'error': 'unknown'}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def reply(self, obj=None, body=None, ctype='application/json'):
+            data = body if body is not None else json.dumps(obj).encode()
+            try:
+                self.send_response(200)
+                self.send_header('Content-Type', ctype)
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass                                        # the page closed the tab mid-request; not an error
+
+        def do_GET(self):
+            if self.path in ('/', '/index.html'):
+                ensure_proxy()
+                self.reply(body=TRACK_PAGE.read_bytes(), ctype='text/html; charset=utf-8')
+            elif self.path == '/tracktest-path.js':
+                self.reply(body=TRACK_PATH_PAGE.read_bytes(), ctype='application/javascript; charset=utf-8')
+            elif self.path == '/history':
+                hist = history_read()[-12:]
+                self.reply({'history': hist, 'trends': [list(t) for t in trends], 'model': model, 'mode': mode,
+                            'bands': drill_distance_bands(hist, model)})
+                if st['done'].is_set():
+                    st['history_served'].set()
+            else:
+                self.send_error(404)
+
+        def do_POST(self):
+            size = int(self.headers.get('Content-Length') or 0)
+            try:
+                req = json.loads(self.rfile.read(size) or b'{}')
+            except ValueError:
+                self.send_error(400)
+                return
+            with lock:
+                st['last'] = time.time()
+                self.reply(route(self.path, req))
+
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f'drill: open http://127.0.0.1:{args.port}/ (chromium --app=http://127.0.0.1:{args.port}/)', flush=True)
+    try:
+        while not st['done'].wait(1):
+            if time.time() - st['last'] > args.idle_timeout:
+                print('drill: idle too long, stopping', flush=True)
+                break
+        if st['done'].is_set():
+            st['history_served'].wait(15)          # let the page fetch the progress view before the server goes away
+    finally:
+        server.shutdown()
+        try:
+            if cfg.write(lines_live) is None and proxy_pid():
+                os.kill(proxy_pid(), signal.SIGUSR1)
+        except OSError as exc:                      # the proxy binary can be gone (rebuilt, removed); the session is over
+            print(f'live config not restored: {exc}', flush=True)
+        if st['own_proxy']:
+            st['own_proxy'].terminate()
+            try:
+                st['own_proxy'].wait(5)
+            except subprocess.TimeoutExpired:
+                st['own_proxy'].kill()
+            PIDFILE.unlink(missing_ok=True)
+        print('live config restored', flush=True)
+    if not st['results']:
+        print('no drill trials finished')
+        return 1
+    finish()
+    print(f'\ndrill finished: {len(st["results"])} trials, calibration scale {st["scale"] or float("nan"):.3f}')
+    for line in drill_lines(history_read(), trends=trends, model=model,
+                             bands=TRAIN_DIST_BANDS if adaptive else DRILL_DIST_BANDS):
+        print(line)
+    summ = drill_summary(st['results'])
+    on, off = summ.get('duel_snapkey'), summ.get('duel_raw')
+    if on and off:
+        print(f'snap tap: enemy hits on you {100 * on.get("hit_on_me", 0):.0f}% with, {100 * off.get("hit_on_me", 0):.0f}% without; '
+              f'A+D held together {on.get("overlap_s", 0) + off.get("overlap_s", 0):.1f} s per 40 s of duels')
+    return 0
+
+
+def write_config_check(lines):
+    """Validate config lines with the proxy without writing them. Returns an error string or None."""
+    with tempfile.NamedTemporaryFile('w', dir=STATE if STATE.exists() else None, prefix='.check.', delete=False) as tmp:
+        tmp.write('\n'.join(lines) + '\n')
+    try:
+        check = subprocess.run([str(BIN), '--config', tmp.name, '--check'], capture_output=True, text=True)
+        return None if check.returncode == 0 else (check.stderr.strip() or 'config rejected')
+    finally:
+        os.unlink(tmp.name)
+
+
+def reload_cmd(_args):
+    pid = proxy_pid()
+    if not pid:
+        print('proxy not running; config is read when the game starts')
+        return 0
+    os.kill(pid, signal.SIGUSR1)
+    print('reload signalled')
+    return 0
+
+
+# ----------------------------------------------------------------------------- device probes
+
+def pointer_nodes():
+    """{evdev name: /dev/input/eventN} for configured devices that have pointer capabilities."""
+    _, cfg = read_config()
+    wanted = set(cfg.get('device', []))
+    nodes = {}
+    for block in Path('/proc/bus/input/devices').read_text().split('\n\n'):
+        name = re.search(r'^N: Name="(.*)"', block, re.M)
+        node = re.search(r'Handlers=.*\b(event\d+)\b', block)
+        rel = re.search(r'^B: REL=([0-9a-f ]+)$', block, re.M)
+        if name and node and rel and name[1] in wanted and int(rel[1].split()[-1], 16) & 3 == 3:
+            nodes[name[1]] = f'/dev/input/{node[1]}'
+    return nodes
+
+
+def with_proxy_stopped(fn):
+    """Run fn() with the proxy stopped (so the physical mice are readable), then restore."""
+    was_active = sc('is-active', UNIT).stdout.strip() == 'active'
+    if was_active:
+        sc('stop', UNIT)
+        time.sleep(0.5)
+    try:
+        return fn()
+    finally:
+        if was_active:
+            sc('start', UNIT)
+
+
+def open_nodes():
+    fds = {}
+    for name, path in pointer_nodes().items():
+        try:
+            fds[name] = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError as exc:
+            print(f'cannot read {path} ({name}): {exc}', file=sys.stderr)
+    return fds
+
+
+def drain(fds, seconds, sums=None):
+    end = time.time() + seconds
+    while time.time() < end:
+        ready, _, _ = select.select(list(fds.values()), [], [], 0.1)
+        for name, fd in fds.items():
+            if fd not in ready:
+                continue
+            data = os.read(fd, EVENT.size * 64)
+            for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
+                _s, _u, etype, code, value = EVENT.unpack_from(data, off)
+                if sums is not None and etype == 2 and code in (0, 1):
+                    sums[name][code] += value
+                    sums[name][2] += abs(value)
+
+
+def which(_args):
+    def probe():
+        fds = open_nodes()
+        if not fds:
+            return 1
+        sums = {name: [0, 0, 0] for name in fds}
+        drain(fds, 0.5)
+        print('Move the mouse you play THE FINALS with for 8 seconds...', flush=True)
+        drain(fds, 8, sums)
+        for name, (_x, _y, total) in sums.items():
+            print(f'  {name}: {total} counts{"  <-- moved" if total else ""}')
+        return 0
+
+    return with_proxy_stopped(probe)
+
+
+def nominal_dpi(dpi):
+    step = 50 if dpi < 3000 else 100
+    return int(round(dpi / step) * step)
+
+
+STANDARD_STAGES = (400, 800, 1000, 1200, 1600, 2000, 2400, 3200, 4000, 4800, 6400, 8000, 12000, 16000, 20000, 26000)
+MAX_STROKE_SPREAD = 6.0  # percent; two careful strokes agree within about 3
+
+
+def collect_stroke(fds, stroke_over, settle=0.02):
+    """Sum horizontal counts per mouse until stroke_over() is true.
+
+    Nothing is discarded once the stroke has started: stale events are flushed *before* the prompt, and
+    anything queued while waiting for the first Enter is counted (a still mouse queues nothing).
+    """
+    sums = {name: [0, 0, 0] for name in fds}
+    while not stroke_over():
+        drain(fds, 0.05, sums)
+    drain(fds, settle, sums)  # events queued up to the second Enter
+    return sums
+
+
+SPEED_KEYS = (('sync_cm_s', 35.0), ('offset_cm_s', 30.0), ('ramp_cm_s', 40.0))
+
+
+def feel_preserving_updates(values, name, new_dpi):
+    """Config updates for a corrected DPI that keep the curve feeling identical.
+
+    The curves are defined in cm/s computed from counts and the configured DPI, so changing the DPI alone
+    would shift where the curve bites. Scaling every cm/s setting by old/new keeps the behaviour in
+    counts per millisecond exactly as it was.
+    """
+    updates = {f'dpi.{name}': new_dpi}
+    old = float((values.get(f'dpi.{name}') or values.get('dpi') or ['0'])[0])
+    if old > 0 and abs(old - new_dpi) / old > 0.01:
+        ratio = old / new_dpi
+        for key, default in SPEED_KEYS:
+            current = float((values.get(key) or [default])[0])
+            updates[key] = f'{current * ratio:.1f}'.rstrip('0').rstrip('.')
+    return updates
+
+
+def stage_hint(dpi):
+    near = min(STANDARD_STAGES, key=lambda stage: abs(stage - dpi))
+    deviation = (dpi - near) / near * 100
+    return f'closest common stage {near} ({deviation:+.1f}%)' if abs(deviation) <= 10 else ''
+
+
+def measure(args):
+    def probe():
+        fds = open_nodes()
+        if args.device:
+            fds = {n: fd for n, fd in fds.items() if n == args.device}
+        if not fds:
+            print('no readable mouse (see `finals-accel which`)', file=sys.stderr)
+            return 1
+        results = {name: [] for name in fds}
+        for stroke in range(1, args.strokes + 1):
+            drain(fds, 0.3)  # flush stale events before the prompt, never after the Enter
+            print(f'Stroke {stroke}/{args.strokes}: put the mouse at the start of the {args.cm:g} cm length and keep '
+                  'it still. Press Enter, slide it straight to the right along it in one smooth stroke (no lifting), '
+                  'stop exactly at the far end, then press Enter again.', flush=True)
+            input()
+            sums = collect_stroke(fds, lambda: bool(select.select([sys.stdin], [], [], 0)[0]))
+            sys.stdin.readline()
+            for name, (x, _y, _t) in sums.items():
+                if abs(x) >= 50:
+                    results[name].append(abs(x) / (args.cm / 2.54))
+        status_code = 1
+        for name, values in results.items():
+            if not values:
+                print(f'  {name}: no horizontal movement seen')
+                continue
+            mean = sum(values) / len(values)
+            spread = (max(values) - min(values)) / mean * 100
+            nominal = nominal_dpi(mean)
+            hint = stage_hint(mean)
+            print(f'  {name}: strokes {", ".join(f"{v:.0f}" for v in values)} -> {mean:.0f} dpi '
+                  f'(rounded {nominal}, strokes differ by {spread:.1f}%{"; " + hint if hint else ""})')
+            if spread > MAX_STROKE_SPREAD:
+                print(f'    strokes disagree by more than {MAX_STROKE_SPREAD:g}%: measure again before trusting this')
+            elif args.apply:
+                _, current = read_config()
+                updates = feel_preserving_updates(current, name, nominal)
+                if len(updates) > 1 and not args.no_rescale:
+                    print('    DPI corrected: pivot/offset/ramp rescaled so the curve feels exactly as before: '
+                          + ', '.join(f'{k} {v}' for k, v in updates.items() if k != f'dpi.{name}'))
+                elif len(updates) > 1:
+                    updates = {f'dpi.{name}': nominal}
+                status_code = set_keys(updates, hardware=True)
+            else:
+                print(f'    apply with: finals-accel set "dpi.{name}" {nominal}   (or rerun with --apply)')
+                status_code = 0
+        return status_code
+
+    return with_proxy_stopped(probe)
+
+
+# ----------------------------------------------------------------------------- lifecycle
+
+READOUT = ROOT / 'atk-readout.py'
+DEFAULT_DEVICE = ''
+
+
+def readout_lines(result, configured_dpi=None):
+    """Human summary of an atk-readout result; cross-checks every reading against the configured/measured DPI."""
+    lines = []
+    if not result.get('ok'):
+        return [f'readout failed: {result.get("error", "unknown error")}']
+    model = f'{result["brand"]} {result["model"]}' if not result.get('unverified') else f'unknown model (CID/MID {result["cid"]},{result["mid"]})'
+    lines.append(f'mouse        {model}; {result["stage_count"]} DPI stages, active stage {result["active_stage"] + 1} '
+                 f'(DPI button cycles them); polling code {result["polling_code"]}')
+    active = result['active_stage']
+    if result.get('unverified'):
+        lines.append('             UNVERIFIED model: the protocol library has no entry for it, so every candidate decoding is shown')
+        for name in ('legacy10', 'step50', 'paw3395se'):
+            ladder = [stage['candidates'].get(name, [None])[0] for stage in result['stages']]
+            if None in ladder:
+                lines.append(f'  {name:<10} cannot decode all stages')
+                continue
+            standard = all(value in STANDARD_STAGES for value in ladder)
+            note = ''
+            if configured_dpi:
+                dev = (configured_dpi - ladder[active]) / ladder[active] * 100
+                note = f'; active stage vs your measured {configured_dpi:g}: {dev:+.0f}%'
+            lines.append(f'  {name:<10} ' + ' / '.join(str(v) for v in ladder) +
+                         f'   active = {ladder[active]}{"; every stage is a common value" if standard else ""}{note}')
+    else:
+        ladder = [stage['x'] for stage in result['stages']]
+        lines.append('  stages     ' + ' / '.join(str(v) for v in ladder) + f'   active = {ladder[active]}')
+    return lines
+
+
+def dpi_readout(args):
+    """Ask the receiver which DPI stage is active (read-only requests; the node is root-only, so one sudo call)."""
+    cmd = ['sudo', '-n', '/usr/bin/python3', '-I', str(READOUT), '--json']
+    if args.unverified or args.decode:
+        cmd.append('--unverified')
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        result = json.loads(run.stdout)
+    except ValueError:
+        print(f'readout failed: {run.stderr.strip() or run.stdout.strip() or "no output"}', file=sys.stderr)
+        return 1
+    _, cfg = read_config()
+    device = args.device or (cfg.get('device') or [''])[0]
+    configured = float((cfg.get(f'dpi.{device}') or ['0'])[0]) or None if device else None
+    for line in readout_lines(result, configured):
+        print(line)
+    if not result.get('ok'):
+        return 1
+    if not args.apply:
+        if result.get('unverified'):
+            print('apply with: finals-accel dpi-readout --decode <name> --apply   (pick the encoding whose ladder is '
+                  'standard AND agrees with your measurement)')
+        return 0
+    if not device:
+        print('refusing: pass --device "<evdev name>" or configure a `device = ...` first', file=sys.stderr)
+        return 2
+    active = result['stages'][result['active_stage']]
+    if result.get('unverified'):
+        if args.decode not in ('legacy10', 'step50', 'paw3395se') or args.decode not in active.get('candidates', {}):
+            print('refusing: this model is unverified, so --decode legacy10|step50|paw3395se must be chosen explicitly',
+                  file=sys.stderr)
+            return 2
+        x, y = active['candidates'][args.decode]
+    else:
+        x, y = active['x'], active['y']
+    if x != y:
+        print(f'refusing: the active stage has different X ({x}) and Y ({y}) DPI', file=sys.stderr)
+        return 2
+    updates = feel_preserving_updates(cfg, device, x)
+    if len(updates) > 1:
+        print('DPI corrected: pivot/offset/ramp rescaled so the curve feels exactly as before: '
+              + ', '.join(f'{k} {v}' for k, v in updates.items() if k != f'dpi.{device}'))
+    return set_keys(updates, hardware=True)
+
+
+def build(_args):
+    BIN.parent.mkdir(parents=True, exist_ok=True)
+    cmd = ['gcc', '-O2', '-Wall', '-Wextra', '-D_FORTIFY_SOURCE=2', '-fstack-protector-strong',
+           '-o', str(BIN), str(ROOT / 'accel-proxy.c'), '-lm']
+    subprocess.run(cmd, check=True)
+    print(f'built {BIN}')
+    return 0
+
+
+def install(args):
+    build(args)
+    if not CONFIG.exists():
+        CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        CONFIG.write_text((ROOT / 'config.default').read_text())
+        print(f'wrote default config {CONFIG}')
+    UNIT_DIR.mkdir(parents=True, exist_ok=True)
+    unit_src = ROOT / 'systemd' / UNIT
+    (UNIT_DIR / UNIT).write_text(unit_src.read_text())
+    sc('daemon-reload', check=True)
+    rule = Path('/etc/udev/rules.d/72-wayland-raw-accel.rules')
+    if not rule.exists():
+        print(f'missing udev rule; edit VID/PID in {ROOT}/udev/72-wayland-raw-accel.rules.example, then run:\n'
+              f'  sudo install -m 0644 <your-rule> {rule} && '
+              'sudo udevadm control --reload && sudo udevadm trigger --action=change --subsystem-match=input')
+    if not args.no_start:
+        sc('enable', '--now', UNIT, check=True)
+        print(f'{UNIT} enabled and started')
+    return 0
+
+
+def on(_args):
+    sc('enable', '--now', UNIT, check=True)
+    print('enabled: the proxy starts with THE FINALS')
+    return 0
+
+
+def off(_args):
+    sc('disable', '--now', UNIT)
+    print('disabled and stopped: the mouse is on its normal path')
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='finals-accel', description=__doc__.split('\n\n')[0])
+    sub = parser.add_subparsers(dest='cmd', required=True)
+    sub.add_parser('watch', help='service loop: run the proxy while the game runs').set_defaults(fn=watch)
+    sub.add_parser('status', help='service, game and live proxy statistics').set_defaults(fn=status)
+    p = sub.add_parser('curve', help='print the current curve')
+    p.add_argument('--dpi', type=float)
+    p.set_defaults(fn=curve)
+    p = sub.add_parser('preset', help='apply a preset: ' + ', '.join(PRESETS))
+    p.add_argument('name', choices=sorted(PRESETS))
+    p.set_defaults(fn=preset)
+    p = sub.add_parser('tune', help='slow-movement and flick strength as two numbers (relative to ramp-turn at in-game sens 5)')
+    p.add_argument('--slow', type=float, default=1.0, help='scale of everything below --start (1 = as tested at in-game sens 2)')
+    p.add_argument('--flick', type=float, default=2.25, help='scale from --end up (2.25 = old sens-4.5 flick feel at sens 2)')
+    p.add_argument('--start', type=float, default=10.0, help='cm/s where the blend from slow to flick begins')
+    p.add_argument('--end', type=float, default=40.0, help='cm/s where the flick scale is fully reached')
+    p.add_argument('--mid', type=float, default=1.0, help='sideways-only boost at medium speeds (less hand travel for turns and tracking); 1 = none')
+    p.add_argument('--mid-from', type=float, default=4.0, help='cm/s where the sideways boost starts')
+    p.add_argument('--mid-to', type=float, default=16.0, help='cm/s where the sideways boost is complete')
+    p.add_argument('--sens', type=float, default=2.0, help='in-game sensitivity, only used to print effective sensitivity')
+    p.add_argument('--dry-run', action='store_true')
+    p.set_defaults(fn=tune)
+    p = sub.add_parser('profile', help='recoil profile for the gun class: ' + ', '.join(PROFILES))
+    p.add_argument('name', choices=sorted(PROFILES))
+    p.set_defaults(fn=profile)
+    p = sub.add_parser('sideways', help='sideways-only curve (steadier close range, faster slow tracking, flicks and up/down unchanged)')
+    p.add_argument('--lift', type=float, default=SIDEWAYS_DEFAULT,
+                   help='which stored sideways design to write, one of ' + ', '.join(f'{k:g}' for k in sorted(SIDEWAYS)) + f' (default {SIDEWAYS_DEFAULT:g})')
+    p.add_argument('--flick', type=float, default=None,
+                   help='sideways flick scale 0.8-1.3, fading in from 32 to 55 cm/s (default: keep the current one, 1 if none)')
+    p.add_argument('--off', action='store_true', help='remove the sideways curve (back to the main curve with the tune\'s sideways boost)')
+    p.add_argument('--sens', type=float, default=2.0, help='in-game sensitivity, only used to print effective sensitivity')
+    p.add_argument('--dry-run', action='store_true')
+    p.set_defaults(fn=sideways)
+    p = sub.add_parser('abtest', help='blind A/B of a sideways table in Aimcademy (live config vs --b-points), scored by skill level')
+    p.add_argument('--b-points', required=True, help='file with "<cm/s> <gain>" lines: the sideways table of variant B (gain / base)')
+    p.add_argument('--mode', default='TrackTraining',
+                   help='Aimcademy mode whose runs count: a built-in name from its log (TrackTraining) or Custom:<config id prefix>')
+    p.add_argument('--runs', type=int, default=8)
+    p.add_argument('--log', default=str(AIMCADEMY_LOG))
+    p.add_argument('--timeout', type=float, default=3 * 3600)
+    p.add_argument('--from-start', action='store_true', help='read the current Player.log from its start (tests)')
+    p.set_defaults(fn=abtest)
+    p = sub.add_parser('tracktest', help='own aim-curve test in the browser: blind paired A/B of a table and/or config keys')
+    p.add_argument('--scenario', choices=sorted(TRACK_SCENARIOS), default='close',
+                   help='close tracking, long-range slow tracking, flicks, or recoil (default: close)')
+    p.add_argument('--weapon', choices=sorted(WEAPONS), default=None, help='weapon for recoil/cashout (default: lewis / shak)')
+    p.add_argument('--kick', type=float, default=None, help='override the weapon kick per shot in degrees (from a measured pull)')
+    p.add_argument('--auto-difficulty', dest='auto_difficulty', action='store_true', default=None,
+                   help='size the target from the warm-ups toward 50%% on target (default on for cashout)')
+    p.add_argument('--b-points', help='file with "<cm/s> <gain>" lines: the sideways table of variant B (gain / base)')
+    p.add_argument('--b-set', action='append', metavar='KEY=VALUE',
+                   help='change one config key in variant B, e.g. --b-set y_boost=1.7 (repeatable)')
+    p.add_argument('--trials', type=int, default=12, help='scored trials (even; pairs share a target path)')
+    p.add_argument('--warmups', type=int, default=2)
+    p.add_argument('--port', type=int, default=8765)
+    p.add_argument('--seed', type=int, default=None, help='fixes the target paths (default: random)')
+    p.add_argument('--idle-timeout', type=float, default=1800)
+    p.add_argument('--no-proxy', action='store_true', help='never start a proxy (tests)')
+    p.set_defaults(fn=tracktest)
+    p = sub.add_parser('drill', help='training drill in the browser (cashout duels with dodging, flicks) with progress tracking')
+    p.add_argument('--history', action='store_true', help='print your drill progress and exit')
+    p.add_argument('--weapon', choices=sorted(WEAPONS), default=None,
+                   help='the weapon used in the drill (default: lewis)')
+    p.add_argument('--arms', choices=('snapkey', 'both'), default='snapkey',
+                   help='snapkey: all duels with SnapKey/SOCD last-input priority (default); both: add raw A/D duels')
+    p.add_argument('--warmups', type=int, default=1)
+    p.add_argument('--port', type=int, default=8765)
+    p.add_argument('--idle-timeout', type=float, default=1800)
+    p.add_argument('--no-proxy', action='store_true', help='never start a proxy (tests)')
+    p.set_defaults(fn=drill)
+    p = sub.add_parser('train', help='adaptive training drill: the level follows your accuracy (closer and slower when you miss)')
+    p.add_argument('--history', action='store_true', help='print your training progress and exit')
+    p.add_argument('--weapon', choices=sorted(WEAPONS), default=None,
+                   help='the weapon used in the drill (default: lewis)')
+    p.add_argument('--arms', choices=('snapkey', 'both'), default='snapkey',
+                   help='snapkey: all duels with SnapKey/SOCD last-input priority (default); both: add raw A/D duels')
+    p.add_argument('--warmups', type=int, default=1)
+    p.add_argument('--port', type=int, default=8765)
+    p.add_argument('--idle-timeout', type=float, default=1800)
+    p.add_argument('--no-proxy', action='store_true', help='never start a proxy (tests)')
+    p.set_defaults(fn=lambda args: drill(args, mode='train'))
+    p = sub.add_parser('match', help='numbers for your last match (or an earlier one), next to your usual')
+    p.add_argument('--back', type=int, default=0, help='0 = last match, 1 = the one before, ...')
+    p.add_argument('--list', action='store_true', help='list the recent matches (focused blocks of 3+ minutes)')
+    p.set_defaults(fn=match)
+    p = sub.add_parser('nudge', help='one step: nudge tracking|recoil more|less (hot reload)')
+    p.add_argument('what', choices=sorted(NUDGE_STEP))
+    p.add_argument('direction', choices=('more', 'less'))
+    p.set_defaults(fn=nudge)
+    p = sub.add_parser('set-dpi', help='set a mouse DPI and rescale the cm/s settings so the feel is unchanged')
+    p.add_argument('name', help='evdev device name, e.g. "My Gaming Mouse"')
+    p.add_argument('dpi', type=int)
+    p.add_argument('--no-rescale', action='store_true')
+    p.set_defaults(fn=set_dpi)
+    p = sub.add_parser('set', help='change one config value (validated, then hot-reloaded)')
+    p.add_argument('key')
+    p.add_argument('value')
+    p.set_defaults(fn=set_cmd)
+    sub.add_parser('reload', help='re-read the config in the running proxy').set_defaults(fn=reload_cmd)
+    p = sub.add_parser('freeze', help='hold the curve still: refuse curve changes until a date (no option shows it)')
+    p.add_argument('--until', help='YYYY-MM-DD, the review day: curve changes are refused before it')
+    p.add_argument('--reason', help='one line kept with the freeze and shown when a change is refused')
+    p.add_argument('--off', action='store_true', help='lift the freeze')
+    p.set_defaults(fn=freeze)
+    p = sub.add_parser('suggest-directions', help='work out per-direction extra gain from your recorded strokes')
+    p.add_argument('--strength', type=float, default=0.6, help='0 = no change, 1 = full equalisation (default 0.6)')
+    p.add_argument('--min-strokes', type=int, default=40)
+    p.add_argument('--apply', action='store_true')
+    p.set_defaults(fn=suggest_directions)
+    p = sub.add_parser('guard', help='cursor guard: bring the pointer back if it escapes the game monitor')
+    p.add_argument('action', choices=('status', 'on', 'off', 'free'))
+    p.add_argument('seconds', nargs='?', type=float, default=30.0, help='for free: how long (default 30)')
+    p.set_defaults(fn=guard_cmd)
+    p = sub.add_parser('speeds', help='your hand-speed distribution while playing (to choose the pivot)')
+    p.add_argument('--reset', action='store_true', help='clear the recorded speeds in the running proxy')
+    p.set_defaults(fn=speeds)
+    sub.add_parser('which', help='find out which configured mouse you are using').set_defaults(fn=which)
+    p = sub.add_parser('measure', help='measure a mouse DPI against a known length (ruler, A4 sheet, card)')
+    p.add_argument('--cm', type=float, default=29.7, help='length you will slide (default: an A4 sheet, 29.7)')
+    p.add_argument('--strokes', type=int, default=2, help='number of strokes to average (default 2)')
+    p.add_argument('--apply', action='store_true', help='save the result to the config')
+    p.add_argument('--no-rescale', action='store_true',
+                   help='when correcting an existing DPI, do not rescale the cm/s settings (the feel will shift)')
+    p.add_argument('--device')
+    p.set_defaults(fn=measure)
+    p = sub.add_parser('dpi-readout', help='read the active DPI stage from the mouse itself (read-only)')
+    p.add_argument('--device', default=DEFAULT_DEVICE)
+    p.add_argument('--unverified', action='store_true', help='allow a model the protocol library does not list')
+    p.add_argument('--decode', choices=('legacy10', 'step50', 'paw3395se'),
+                   help='encoding to trust for an unverified model when applying')
+    p.add_argument('--apply', action='store_true', help='save the active stage as this mouse DPI (curve feel preserved)')
+    p.set_defaults(fn=dpi_readout)
+    sub.add_parser('on', help='enable and start the service').set_defaults(fn=on)
+    sub.add_parser('off', help='disable and stop the service (mouse back to normal)').set_defaults(fn=off)
+    sub.add_parser('build', help='compile accel-proxy').set_defaults(fn=build)
+    p = sub.add_parser('install', help='build, install the unit, enable')
+    p.add_argument('--no-start', action='store_true')
+    p.set_defaults(fn=install)
+    args = parser.parse_args()
+    sys.exit(args.fn(args))
+
+
+if __name__ == '__main__':
+    main()

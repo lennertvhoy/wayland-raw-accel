@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aim Curve Test</title>
+<style>
+  :root { --bg: #0b0e13; --fg: #e8ecf1; --dim: #8b95a3; --accent: #ffb347; --grid: #1c2430; --target: #e4572e; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(11, 14, 19, .92); padding: 16px; }
+  #panel div { max-width: 560px; text-align: center; }
+  #panel h1 { font-size: 22px; margin: 0 0 8px; }
+  #panel h2 { font-size: 16px; margin: 14px 0 4px; color: var(--dim); font-weight: 500; }
+  #panel p { color: var(--dim); margin: 6px 0; }
+  #panel .small { font-size: 12px; color: var(--dim); }
+  #panel p.small { font-size: 12px; margin: 4px 0 0; }
+  #panel b { color: var(--accent); }
+  #panel table { margin: 12px auto 0; border-collapse: collapse; font-size: 14px; color: var(--fg); }
+  #panel td, #panel th { padding: 3px 10px; text-align: right; }
+  #panel th { color: var(--dim); font-weight: 500; }
+  #panel td:first-child, #panel th:first-child { text-align: left; }
+  #panel svg { vertical-align: middle; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0 8px; }
+  .controls button { background: #161d27; color: var(--fg); border: 1px solid #2a3648; border-radius: 6px; padding: 7px 12px; font: 13px system-ui, sans-serif; cursor: pointer; }
+  .controls button:hover { border-color: var(--accent); color: var(--accent); }
+  .controls button.active { background: #222d3d; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .sens-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 12px; font-size: 13px; color: var(--dim); }
+  .sens-row input { width: 140px; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel"><div><h1>Aim Curve Test</h1><p id="msg">Loading…</p></div></div>
+<script src="./tracktest-path.js"></script>
+<script>
+'use strict';
+// Units: degrees. One mouse count turns DEG_PER_COUNT (THE FINALS yaw 0.001 x in-game sens 2), times the calibration scale that
+// undoes any desktop pointer scaling, so the counts the proxy emits turn the view exactly as in the game.
+const DEG_PER_COUNT = 0.002, VFOV = 81, TRIAL_S = 20;
+const STANDALONE_SCENARIOS = {
+  close: { kind: 'track', label: 'Close Tracking', dist: 4.0, radius: 0.32, az_limit: 25, speed_deg_s: 96,
+    rev_min: 0.18, rev_max: 0.75, reverse_prob: .78, boost: 1.6, boost_s: .4, boost_prob: .12,
+    jump_prob: .15, jump_height: 1.2, jump_s: .6, el_amp: 0, el_period: 4 },
+  long: { kind: 'long', label: 'Long-Range Tracking', dist: 12.0, radius: 0.42, az_limit: 18, speed_deg_s: 26,
+    rev_min: 0.6, rev_max: 1.8, reverse_prob: .72, boost: 1.3, boost_s: .35, boost_prob: .06,
+    jump_prob: 0, jump_height: 0, jump_s: .6, el_amp: 1.8, el_period: 5.5 },
+  flick: { kind: 'flick', label: 'Flicks', dist: 6.0, radius: 0.34, min_angle: 14, max_angle: 42, el_limit: 12,
+    hold_s: 1.6, settle_s: 0.18 },
+  recoil: { kind: 'recoil', label: 'Recoil Control', weapon: 'Lewis Gun', dist: 8.0, radius: 0.48, az_limit: 18,
+    speed_deg_s: 36, rev_min: 0.5, rev_max: 1.4, reverse_prob: .75, boost: 1.25, boost_s: .3, boost_prob: .05,
+    jump_prob: 0, jump_height: 0, jump_s: .6, el_amp: 0, el_period: 4, ads: { zoom: 1.25 },
+    recoil: { rpm: 600, kick_deg: 1.6, sway_deg: 0.35, mag: 47, reload_s: 3.0,
+      pattern: [1.60, 1.31, 1.02, 0.73, 0.44, 0.15, -0.22, -0.58, -0.80, -0.73] } },
+  duel: { kind: 'recoil', label: 'Cashout Duel', weapon: 'Lewis Gun', duel: true, snaptap: true,
+    dist_min: 6.0, dist_max: 14.0, radius: 0.45, body: { half_w: 0.45, height: 1.8 }, az_limit: 26,
+    speed_mps_min: 3.5, speed_mps_max: 5.5, rev_min: 0.25, rev_max: 0.85, reverse_prob: .78,
+    boost: 1.35, boost_s: .35, boost_prob: .08, jump_prob: .1, jump_height: 1.0, jump_s: .55,
+    cues: { tap_rate: [1.8, 2.4], press_ms: [150, 250], rhythm_cv: 0.45 },
+    move: { speed: 4.7, accel_tau: 0.07, arena: 30.0, room: 12.0, crouch_k: 0.55, jump_v: 4.2 },
+    enemy: { rate: 8, react_s: 0.22, lead: 0.8, noise_m: 0.12, half_w: 0.45, height: 1.8,
+      crouch_h: 1.1, read_cv: 0.45, read_max: 0.8, center_window_s: 0.8 },
+    ads: { zoom: 1.25 },
+    recoil: { rpm: 600, kick_deg: 1.6, sway_deg: 0.35, mag: 47, reload_s: 3.0,
+      pattern: [1.60, 1.31, 1.02, 0.73, 0.44, 0.15, -0.22, -0.58, -0.80, -0.73] } },
+};
+const DEFAULT_SCEN = STANDALONE_SCENARIOS.close;
+let standalone = Boolean(window.TRACKTEST_STANDALONE || location.protocol === 'file:' ||
+  location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('standalone'));
+let standaloneKey = 'close', standaloneRound = 0, standaloneSens = 10;
+const cv = document.getElementById('c'), g = cv.getContext('2d'), panel = document.getElementById('panel'), msg = document.getElementById('msg');
+let scale = 1, yaw = 0, pitch = 0, state = 'intro', trial = null, phase = null, calCounts = 0, stats = null, lastT = 0;
+let SCEN = DEFAULT_SCEN, ads = false, me = null, enemy = null, simT = 0, lastChanges = 0, changeT = -1;
+let traceH = [], traceV = [], traceT = 0, lastRound = null, sessionRounds = [], drawError = null;   // the live aim traces, the round that just ended, the rounds so far
+const num = (v, d = 1) => (v == null || Number.isNaN(v) ? '-' : v.toFixed(d));          // null-safe numbers for the readouts
+const KEYMAP = { KeyA: 'a', KeyD: 'd', KeyC: 'crouch', ControlLeft: 'crouch', Space: 'jump' };
+
+// ADS: zoom narrows the FOV; sensitivity scales with it (zoom sensitivity 1.0, FOV-matched; an estimate for THE FINALS).
+function fovNow() {
+  const z = ads && SCEN.ads ? SCEN.ads.zoom : 1;
+  return 2 * Math.atan(Math.tan(VFOV / 2 * Math.PI / 180) / z) * 180 / Math.PI;
+}
+function sensNow() { return Math.tan(fovNow() / 2 * Math.PI / 180) / Math.tan(VFOV / 2 * Math.PI / 180); }
+
+// The target as you see it: your own sideways move, jump and crouch shift its direction (like in the game).
+function targetDir() {
+  let az = phase.az, el = phase.el;
+  if (me) {
+    const dist = phase.dist || 4, eye = me.y + (me.keys.crouch ? -0.5 : 0);
+    az -= Math.atan2(me.x, dist) * 180 / Math.PI;
+    el -= Math.atan2(eye, dist) * 180 / Math.PI;
+  }
+  return [az, el];
+}
+
+function angErr(az, el) {   // angle between view direction and target direction, degrees
+  const d = Math.PI / 180, a = [Math.cos(el * d) * Math.sin(az * d), Math.sin(el * d), Math.cos(el * d) * Math.cos(az * d)];
+  const b = [Math.cos(pitch * d) * Math.sin(yaw * d), Math.sin(pitch * d), Math.cos(pitch * d) * Math.cos(yaw * d)];
+  return Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) / d;
+}
+
+function project(az, el) {   // world direction -> screen, camera yaw/pitch, vertical FOV
+  const d = Math.PI / 180, W = cv.width, H = cv.height, f = (H / 2) / Math.tan(fovNow() / 2 * d);
+  let x = Math.cos(el * d) * Math.sin(az * d), y = Math.sin(el * d), z = Math.cos(el * d) * Math.cos(az * d);
+  const cy = Math.cos(-yaw * d), sy = Math.sin(-yaw * d); [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+  const cp = Math.cos(pitch * d), sp = Math.sin(pitch * d); [y, z] = [y * cp - z * sp, y * sp + z * cp];
+  return z <= .01 ? null : [W / 2 + f * x / z, H / 2 - f * y / z, f / z];
+}
+
+function draw() {
+  const W = cv.width = innerWidth * devicePixelRatio, H = cv.height = innerHeight * devicePixelRatio;
+  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg'); g.fillRect(0, 0, W, H);
+  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--grid'); g.lineWidth = 1;
+  for (let a = -180; a < 180; a += 15) for (const el of [-20, 0, 20]) {      // reference marks give a sense of motion
+    const p = project(a, el); if (p) { g.beginPath(); g.arc(p[0], p[1], 2 * devicePixelRatio, 0, 7); g.stroke(); }
+  }
+  if (trial && phase) {
+    const [taz, tel] = targetDir();
+    const p = project(taz, tel);
+    if (p) { g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--target');
+      const dist = phase.dist || 4;
+      if (SCEN.body) {                                                       // a person: torso + head, the hitbox you aim at
+        const ppm = p[2] / dist, hw = Math.max(2, ppm * SCEN.body.half_w), hh = Math.max(3, ppm * SCEN.body.height);
+        const top = p[1] - hh / 2;
+        g.fillRect(p[0] - hw, top + hh * 0.12, 2 * hw, hh * 0.88);
+        g.beginPath(); g.arc(p[0], top + hh * 0.10, hh * 0.10, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(228, 87, 46, .45)'; g.lineWidth = Math.max(1, devicePixelRatio);
+        g.strokeRect(p[0] - hw, top, 2 * hw, hh);
+      } else {
+        g.beginPath(); g.arc(p[0], p[1], Math.max(3, p[2] * SCEN.radius / dist), 0, 7); g.fill();
+      }
+    }
+  }
+  if (enemy && state === 'running' && simT - enemy.lastHit < 0.12) {          // you were just hit
+    g.fillStyle = 'rgba(228, 87, 46, 0.22)'; g.fillRect(0, 0, W, H);
+  }
+  if (me && stats) {
+    g.fillStyle = '#ffffff'; g.font = `${14 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'right';
+    g.fillText(`Hits taken ${enemy ? enemy.hits : 0}   ${me.snaptap ? 'SnapKey' : 'raw A/D'}${ads ? '   ADS' : ''}`, W - 20 * devicePixelRatio, 30 * devicePixelRatio);
+  }
+  if (SCEN.kind === 'recoil' && stats) {
+    g.fillStyle = '#ffffff'; g.font = `${14 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'left';
+    const right = `Ammo ${stats.ammo}/${SCEN.recoil.mag}`;
+    g.fillText(right, 20 * devicePixelRatio, 30 * devicePixelRatio);
+    g.fillStyle = stats.reload > 0 ? '#ffb347' : '#8b95a3';
+    const status = stats.reload > 0 ? 'RELOADING - LIFT + RECENTER' : (stats.firing ? 'FIRING' : 'HOLD LEFT MOUSE TO FIRE');
+    g.fillText(status, 20 * devicePixelRatio, 50 * devicePixelRatio);
+  }
+  if (me && state === 'running') {
+    if (me.changes !== lastChanges) { lastChanges = me.changes; changeT = simT; }   // your own direction change
+  }
+  if (me && state === 'running' && simT - changeT < 0.18) {                          // a ring on every direction change
+    const r = (12 + 26 * (simT - changeT) / 0.18) * devicePixelRatio;
+    g.strokeStyle = 'rgba(255, 179, 71, .8)'; g.lineWidth = Math.max(1, devicePixelRatio);
+    g.beginPath(); g.arc(W / 2, H / 2, r, 0, 7); g.stroke();
+  }
+  const stopped = me && state === 'running' && me.intent() === 0;                    // no strafe direction right now
+  g.fillStyle = stopped ? '#e4572e' : '#ffffff';
+  g.fillRect(W / 2 - 2, H / 2 - 2, 4, 4);
+  if (me && state === 'running') {
+    // Which keys the page believes are down, next to the crosshair: A and D light up when they are held.
+    g.font = `${11 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'center';
+    g.fillStyle = me.keys.a ? '#ffb347' : 'rgba(139, 149, 163, .5)';
+    g.fillText('A', W / 2 - 16 * devicePixelRatio, H / 2 + 28 * devicePixelRatio);
+    g.fillStyle = me.keys.d ? '#ffb347' : 'rgba(139, 149, 163, .5)';
+    g.fillText('D', W / 2 + 16 * devicePixelRatio, H / 2 + 28 * devicePixelRatio);
+  }
+  if (stopped) {
+    const why = (me.keys.a && me.keys.d) ? 'both keys down' : 'no key down';
+    g.fillStyle = '#e4572e'; g.font = `${12 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'center';
+    g.fillText(`STOPPED (${why})`, W / 2, H / 2 + 48 * devicePixelRatio);
+  }
+  if (state === 'running' && stats) drawLive();
+}
+
+// Live numbers during the round: what your aim is doing, what your keys are doing, and the aim-error trace.
+function drawLive() {
+  const W = cv.width, H = cv.height, d = devicePixelRatio;
+  const t = Math.max(0.001, stats.time);
+  const onFrac = stats.on / t, errH = stats.err_h / t, errV = stats.err_v / t;
+  g.font = `${13 * d}px system-ui, sans-serif`; g.textAlign = 'left';
+  g.fillStyle = '#e8ecf1';
+  const flick = SCEN.kind === 'flick' && phase && phase.metrics ? phase.metrics() : null;
+  let line = flick
+    ? `acquired ${flick.flick_hits ?? '-'}/${flick.flick_targets ?? '-'}   ${num(flick.acquire_s, 2)} s to hit   overshoot ${num(flick.overshoot_deg)}°`
+    : `on ${(100 * onFrac).toFixed(0)}%   err h ${num(errH)}° v ${num(errV)}°`;
+  if (me) {
+    const m = me.metrics();
+    line += `   ${num(m.changes_per_s)} ch/s   ${(100 * m.still_frac).toFixed(0)}% under 0.6 m/s`;
+    g.fillText(line, 20 * d, 70 * d);
+    g.fillStyle = '#8b95a3';
+    g.fillText(`game sees ${(100 * m.key_one_frac).toFixed(0)}% one / ${(100 * m.key_both_frac).toFixed(0)}% both / ` +
+               `${(100 * m.key_none_frac).toFixed(0)}% none   your hands: A ${(100 * m.key_a_frac).toFixed(0)}% ` +
+               `D ${(100 * m.key_d_frac).toFixed(0)}%   ${m.presses_total} presses   ` +
+               `drift ${num(m.drift_m)} m   outside a 12 m room ${(100 * m.out_frac).toFixed(0)}%`, 20 * d, 88 * d);
+    drawCues(m);
+  } else {
+    g.fillText(line, 20 * d, 70 * d);
+  }
+  if (phase && phase.dist) {
+    g.textAlign = 'right'; g.fillStyle = '#e8ecf1';
+    const spd = phase.speed_mps ? ` / ${phase.speed_mps.toFixed(1)} m/s` : '';
+    g.fillText(`target ${phase.dist.toFixed(1)} m${spd}`, W - 20 * d, 50 * d);
+  }
+  drawTrace();
+}
+
+// The aim error over the last 10 seconds, split into the two axes the body is measured on: the sideways error against
+// the body's half-width, the up/down error against its half-height. Inside both limits means on the body.
+function drawTrace() {
+  if (traceH.length < 2) return;
+  const W = cv.width, H = cv.height, d = devicePixelRatio;
+  const w = 470 * d, h = 92 * d, x0 = W / 2 - w / 2, y0 = H - h - 18 * d;
+  g.fillStyle = 'rgba(11, 14, 19, .74)'; g.fillRect(x0, y0, w, h);
+  g.strokeStyle = 'rgba(139, 149, 163, .3)'; g.lineWidth = 1; g.strokeRect(x0, y0, w, h);
+  const dist = (phase && phase.dist) || 4;
+  const halfW = SCEN.body ? Math.atan(SCEN.body.half_w / dist) * 180 / Math.PI : Math.atan(SCEN.radius / dist) * 180 / Math.PI;
+  const halfH = SCEN.body ? Math.atan(SCEN.body.height / 2 / dist) * 180 / Math.PI : halfW;
+  const ph = (h - 12 * d) / 2;
+  const panel = (vals, limit, top, label, colour) => {
+    const scale = Math.max(limit * 1.6, ...vals.map(v => Math.abs(v)), 0.5);
+    const y = v => top + ph / 2 - (v / scale) * (ph / 2 - 3 * d);
+    g.strokeStyle = 'rgba(228, 87, 46, .5)'; g.setLineDash([4 * d, 4 * d]); g.lineWidth = 1;
+    for (const lim of [limit, -limit]) { g.beginPath(); g.moveTo(x0 + 3 * d, y(lim)); g.lineTo(x0 + w - 3 * d, y(lim)); g.stroke(); }
+    g.setLineDash([]);
+    g.strokeStyle = 'rgba(139, 149, 163, .25)';
+    g.beginPath(); g.moveTo(x0 + 3 * d, y(0)); g.lineTo(x0 + w - 3 * d, y(0)); g.stroke();
+    g.strokeStyle = colour; g.lineWidth = Math.max(1, d);
+    g.beginPath();
+    vals.forEach((v, i) => {
+      const px = x0 + 4 * d + (w - 8 * d) * i / (vals.length - 1);
+      i ? g.lineTo(px, y(v)) : g.moveTo(px, y(v));
+    });
+    g.stroke();
+    g.fillStyle = '#8b95a3'; g.font = `${11 * d}px system-ui, sans-serif`; g.textAlign = 'left';
+    g.fillText(label, x0 + 6 * d, top + 12 * d);
+  };
+  panel(traceH, halfW, y0 + 2 * d, `sideways, on the body within ${halfW.toFixed(1)}°`, '#ffb347');
+  panel(traceV, halfH, y0 + 2 * d + ph + 2 * d, `up/down, on the body within ${halfH.toFixed(1)}°`, '#6fb3d2');
+}
+
+// The dodge cues: how fast he taps, how long a flick lasts and how varied the rhythm is, each against the band the model's
+// own grid says is best. They are cues on the RATE, never a beat: a metronome would make his rhythm regular, and the enemy
+// reads a regular rhythm better than an irregular one.
+function drawCues(m) {
+  const d = devicePixelRatio, cues = SCEN.cues;
+  if (!cues || !m) return;
+  const x = 20 * d, w = 132 * d, h = 7 * d, row = 19 * d;
+  let y = 106 * d;
+  const meter = (label, value, unit, lo, hi, maxv, verdict, colour) => {
+    g.font = `${12 * d}px system-ui, sans-serif`; g.textAlign = 'left';
+    g.fillStyle = '#8b95a3'; g.fillText(label, x, y);
+    const bx = x + 46 * d;
+    g.fillStyle = 'rgba(139, 149, 163, .18)'; g.fillRect(bx, y - h + 2 * d, w, h);
+    if (lo != null) {
+      const zx = bx + w * Math.max(0, Math.min(1, lo / maxv));
+      const zw = w * Math.max(0, Math.min(1, hi / maxv) - Math.max(0, Math.min(1, lo / maxv)));
+      g.fillStyle = 'rgba(111, 179, 210, .35)'; g.fillRect(zx, y - h + 2 * d, zw, h);
+    }
+    const nx = bx + w * Math.max(0, Math.min(1, value / maxv));
+    g.fillStyle = colour; g.fillRect(nx - 1.5 * d, y - h, 3 * d, h + 2 * d);
+    g.fillStyle = colour; g.textAlign = 'left';
+    g.fillText(`${value.toFixed(unit === 'ms' ? 0 : 2)}${unit}  ${verdict}`, bx + w + 8 * d, y);
+    y += row;
+  };
+  const rate = m.tap_rate || 0, press = m.tap_press_ms || 0, cv = m.rhythm_cv || 0;
+  const inBand = (v, b) => b && v >= b[0] && v <= b[1];
+  const good = '#6fb3d2', warn = '#ffb347', bad = '#e4572e';
+  meter('pace', rate, '/s', cues.tap_rate[0], cues.tap_rate[1], 5,
+        inBand(rate, cues.tap_rate) ? 'good' : rate > cues.tap_rate[1] ? 'too fast' : 'too slow',
+        inBand(rate, cues.tap_rate) ? good : warn);
+  meter('flick', press, 'ms', cues.press_ms[0], cues.press_ms[1], 400,
+        inBand(press, cues.press_ms) ? 'good' : press < cues.press_ms[0] ? 'too short' : 'too long',
+        inBand(press, cues.press_ms) ? good : warn);
+  meter('rhythm', cv, '', cues.rhythm_cv, null, 1.2,
+        cv >= cues.rhythm_cv ? 'good' : 'too even', cv >= cues.rhythm_cv ? good : warn);
+  g.textAlign = 'left';
+  g.fillStyle = '#8b95a3'; g.font = `${11 * d}px system-ui, sans-serif`;
+  g.fillText(`aim ${cues.tap_rate[0]}-${cues.tap_rate[1]} taps/s, a ${cues.press_ms[0]}-${cues.press_ms[1]} ms flick, varied timing`, x, y + row - 4 * d);
+}
+
+async function post(path, body) {
+  if (standalone) return { ok: true, scale: standaloneSens };
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+function show(html) { msg.innerHTML = html; panel.style.display = 'grid'; }
+function hide() { panel.style.display = 'none'; }
+
+async function lock() {
+  try { await cv.requestPointerLock({ unadjustedMovement: true }); }
+  catch (e) { await cv.requestPointerLock(); }
+}
+
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== cv) return;
+  if (state === 'calibrating') { calCounts += Math.abs(e.movementX) + Math.abs(e.movementY); return; }
+  if (state !== 'running') return;
+  const k = DEG_PER_COUNT * scale * sensNow();
+  if (SCEN.kind === 'recoil' && stats) stats.hand_down += Math.max(0, e.movementY) * k;
+  yaw += e.movementX * k;
+  pitch = Math.max(-89, Math.min(89, pitch - e.movementY * k));
+});
+
+function newStats(sc) {
+  return { time: 0, err: 0, err_h: 0, err_v: 0, on: 0, shots: 0, fire_s: 0, kick: 0, hand_down: 0, ads_s: 0,
+           ammo: sc.kind === 'recoil' ? sc.recoil.mag : 0, reload: 0, shotT: 0, shotN: 0, firing: false };
+}
+
+function fireUpdate(dt) {
+  if (!stats) return;
+  const w = SCEN.recoil;
+  if (stats.firing && stats.reload <= 0) {
+    stats.fire_s += dt; stats.shotT += dt;
+    const interval = 60 / w.rpm;
+    while (stats.shotT >= interval) {
+      stats.shotT -= interval;
+      if (stats.ammo <= 0) { stats.reload = w.reload_s; break; }
+      stats.ammo--; stats.shots++; stats.shotN++;
+      // A real weapon's recoil is a repeating pattern that comes back down; the old model was a staircase that climbed for
+      // the whole magazine (44 deg for a 20-round mag), which made the drill far harsher than the game.
+      const pat = w.pattern && w.pattern.length ? w.pattern : null;
+      const step = pat ? pat[(stats.shotN - 1) % pat.length] : w.kick_deg;
+      pitch = Math.min(89, pitch + step);
+      stats.kick += step;
+      yaw += w.sway_deg * Math.sin(stats.shotN * 1.7);
+      if (stats.ammo === 0) { stats.reload = w.reload_s; stats.shotN = 0; }   // a new magazine starts the pattern over,
+                                                                               // so the net climb per magazine is the documented one
+    }
+  } else {
+    stats.shotT = 0;
+  }
+  if (stats.reload > 0) {
+    stats.reload -= dt;
+    if (stats.reload <= 0) { stats.reload = 0; stats.ammo = w.mag; stats.shotT = 0; }
+  }
+}
+
+function frame(t) {
+  const dt = Math.min(.05, (t - lastT) / 1000 || 0); lastT = t;
+  if (state === 'running') {
+    if (SCEN.kind === 'recoil') fireUpdate(dt);
+    syncKeys();                                               // the physical keys, not just the ones the lock delivered
+    phase.step(dt);
+    simT += dt;
+    if (me) { me.step(dt); enemy.step(dt, simT, me); }
+    const [taz, tel] = targetDir();
+    const err = angErr(taz, tel), radiusDeg = Math.atan2(SCEN.radius, phase.dist || 4) * 180 / Math.PI;
+    const onTarget = SCEN.body ? TrackPath.aimOnTarget(SCEN, phase.dist || 4, yaw, pitch, taz, tel) : err <= radiusDeg;
+    if (phase.observe) phase.observe(err);
+    stats.time += dt; stats.err += err * dt; if (onTarget) stats.on += dt;
+    stats.err_h += Math.abs(wrapDeg(taz - yaw)) * dt;       // sideways error: tracking the strafing target
+    stats.err_v += Math.abs(tel - pitch) * dt;               // up/down error: recoil and vertical control
+    traceT += dt;                                            // the live aim traces, 20 samples a second
+    if (traceT >= 0.05) {
+      traceT = 0;
+      const dx = wrapDeg(taz - yaw), dy = tel - pitch;
+      if (Number.isFinite(dx)) { traceH.push(dx); if (traceH.length > 200) traceH.shift(); }
+      if (Number.isFinite(dy)) { traceV.push(dy); if (traceV.length > 200) traceV.shift(); }
+    }
+    if (ads) stats.ads_s += dt;
+    if (stats.time >= TRIAL_S) finishTrial();
+  }
+  try {
+    draw();
+  } catch (e) {                                     // a drawing bug must never freeze the drill: keep the loop alive
+    if (!drawError) { drawError = e; console.error('draw failed', e); }
+    g.fillStyle = '#e4572e'; g.font = `${14 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'left';
+    g.fillText(`render error: ${e.message}`, 20 * devicePixelRatio, cv.height - 20 * devicePixelRatio);
+  }
+  requestAnimationFrame(frame);
+}
+
+async function calibrate() {
+  state = 'calibrating'; calCounts = 0;
+  show('Calibrating: <b>move the mouse around in circles</b> for 4 seconds…');
+  await post('/calibrate', { phase: 'start' });
+  await new Promise(r => setTimeout(r, 4000));
+  const res = await post('/calibrate', { phase: 'end', counts: calCounts });
+  scale = res.scale; state = 'between';
+  return res;
+}
+
+function startTrial(res) {
+  trial = res; SCEN = res.scenario || DEFAULT_SCEN;
+  yaw = 0; pitch = 0; phase = TrackPath.makePath(res.seed, SCEN); stats = newStats(SCEN); resetDuel();
+  traceH = []; traceV = []; traceT = 0;
+  if (!res.warmup && res.index === 1) { lastRound = null; sessionRounds = []; }
+  const label = res.warmup ? `Warm-up ${res.index} of ${res.warmups}` : `Trial ${res.index} of ${res.total}`;
+  let how = 'Keep the dot on the target';
+  if (SCEN.kind === 'long') how = 'Keep the dot on the distant, slowly strafing target';
+  if (SCEN.kind === 'flick') how = 'Flick to each new target and settle on it';
+  if (SCEN.kind === 'recoil') how = `Fire the ${SCEN.weapon} in bursts: hold left mouse to fire, release to stop. During RELOADING, lift the mouse and put it back high on the pad - the view stays put - then reacquire. Keep the dot on the target`;
+  if (SCEN.duel) how = `<b>Duel:</b> the target shoots back. Move with <b>A/D</b> (C or Ctrl crouch, Space jump), right mouse = ADS, fire the ${SCEN.weapon} with left mouse. Dodge and keep the dot on the <b>body</b>. This round: <b>${SCEN.snaptap ? 'SnapKey' : 'raw A/D'}</b>` +
+    (SCEN.snaptap
+      ? `<br><span class="small">your SnapKey: hold A and press D and you go <b>right</b>, hold A alone and you go <b>left</b>. The game never sees two keys, so two keys down can never stop you - the orange crosshair only means you let go of both &middot; the ring marks each direction change</span>`
+      : `<br><span class="small">raw A/D: two keys down means <b>stopped</b> (this is what happens without the SnapKey; you cannot be in this state in the game)</span>`) +
+    `<br><span class="small">strafing exactly as you do in the game: <b>hold A, tap D</b>. The tap is the whole point - 120 ms of D is a real flick, longer than that and you are not dodging, you are parking</span>` +
+    `<br><span class="small">the <b>pace</b>, <b>flick</b> and <b>rhythm</b> meters on the left are the model's answer for this chain: aim for <b>1.8-2.4 taps/s</b> (a tap every 0.45-0.55 s), a <b>150-250 ms</b> flick, and <b>varied</b> timing - a steady rhythm is the easiest thing there is to read</span>` +
+    `<br><span class="small">watch <b>drift</b> and <b>outside a 12 m room</b> in the readout: a one-way drift is fine in an open arena, but in a small room it walks you into a corner</span>` +
+    `<br><span class="small">orange screen = the enemy hit you</span>`;
+  show(`${label}: ${how} for ${TRIAL_S} s. <b>Click</b> to start.${roundSummary()}`);
+  state = 'ready';
+}
+
+// What the last round produced, and the session so far, shown between rounds.
+function roundSummary() {
+  if (!lastRound) return '';
+  const pct = v => (v == null ? '-' : `${(100 * v).toFixed(1)}%`);
+  const one = r => {
+    const bits = [`on ${pct(r.on_target)}`, `err h ${num(r.err_h_deg)}° v ${num(r.err_v_deg)}°`];
+    if (r.dist != null) bits.push(`target ${num(r.dist)} m${r.tgt_speed ? ` at ${num(r.tgt_speed)} m/s` : ''}`);
+    if (r.hit_on_me != null) bits.push(`${pct(r.hit_on_me)} hit on you`);
+    if (r.changes_per_s != null) bits.push(`${num(r.changes_per_s)} ch/s, ${pct(r.still_frac)} under 0.6 m/s`);
+    if (r.tap_rate != null) bits.push(`pace ${num(r.tap_rate, 2)} taps/s, flick ${num(r.tap_press_ms, 0)} ms, rhythm ${num(r.rhythm_cv, 2)}`);
+    if (r.key_none_frac != null) bits.push(`keys ${pct(r.key_one_frac)} one / ${pct(r.key_both_frac)} both / ${pct(r.key_none_frac)} none`);
+    if (r.drift_m != null) bits.push(`drift ${num(r.drift_m)} m, ${pct(r.out_frac)} outside a 12 m room`);
+    if (r.acquire_s != null) bits.push(`flick ${num(r.acquire_s, 2)} s, ${r.flick_hits ?? '-'}/${r.flick_targets ?? '-'}`);
+    return bits.join(' · ');
+  };
+  const done = sessionRounds;
+  const mean = key => done.length ? done.reduce((a, r) => a + (r[key] || 0), 0) / done.length : null;
+  const parts = [`<br><span class="small"><b>Last round:</b> ${one(lastRound)}`];
+  if (done.length > 1) {
+    parts.push(`<br><span class="small"><b>So far (${done.length} rounds):</b> on ${pct(mean('on_target'))}, ` +
+               `${mean('hit_on_me') != null ? `${pct(mean('hit_on_me'))} hit on you, ` : ''}` +
+               `${mean('changes_per_s') != null ? `${num(mean('changes_per_s'))} ch/s, ` : ''}` +
+               `err h ${num(mean('err_h_deg'))}° v ${num(mean('err_v_deg'))}°</span>`);
+  }
+  return parts.join('');
+}
+
+async function nextTrial() {
+  if (standalone) {
+    standaloneRound++;
+    scale = standaloneSens;
+    startTrial({ id: standaloneRound, index: standaloneRound, total: 99, warmup: false, warmups: 0,
+      seed: ((Date.now() ^ (standaloneRound * 2654435761)) >>> 0) || 1,
+      scenario: STANDALONE_SCENARIOS[standaloneKey] || DEFAULT_SCEN });
+    return;
+  }
+  const res = await post('/next');
+  if (res.done) {
+    state = 'done'; document.exitPointerLock();
+    if (res.drill) { show('<b>Drill done.</b> Loading your progress…'); showProgress(); }
+    else show('<b>Done.</b> Results saved to the session log. You can close this tab.');
+    return;
+  }
+  startTrial(res);
+}
+
+async function finishTrial() {
+  state = 'between';
+  const body = { id: trial.id, err_deg: stats.err / stats.time, on_target: stats.on / stats.time, ads_frac: stats.ads_s / stats.time,
+                 err_h_deg: stats.err_h / stats.time, err_v_deg: stats.err_v / stats.time };
+  if (phase.dist) body.dist = phase.dist;                     // where the target was (m): the aim number depends on it
+  if (phase.speed_mps) body.tgt_speed = phase.speed_mps;       // how fast the target moved (m/s)
+  try {
+    Object.assign(body, phase.metrics ? phase.metrics() : {});
+    if (me) Object.assign(body, me.metrics(), enemy.metrics());
+  } catch (e) { console.error('metrics failed', e); }          // a broken metric must not strand the round
+  if (SCEN.kind === 'recoil') {
+    body.shots = stats.shots;
+    body.fire_frac = stats.fire_s / stats.time;
+    body.kick_deg = stats.kick;
+    body.hand_down_deg = stats.hand_down;
+    body.corr_ratio = stats.kick > 0 ? stats.hand_down / stats.kick : 1;
+  }
+  stats.firing = false;
+  lastRound = body;
+  if (!trial.warmup) sessionRounds.push(body);
+  if (standalone) {
+    document.exitPointerLock();
+    state = 'intro';
+    renderStandaloneIntro();
+    return;
+  }
+  await post('/result', body);
+  await nextTrial();
+}
+
+document.addEventListener('mousedown', e => {
+  if (document.pointerLockElement !== cv || state !== 'running') return;
+  if (e.button === 2 && SCEN.ads) { e.preventDefault(); ads = true; return; }
+  if (SCEN.kind !== 'recoil' || e.button !== 0) return;
+  e.preventDefault(); stats.firing = true;
+});
+document.addEventListener('mouseup', e => {
+  if (e.button === 0 && stats) stats.firing = false;
+  if (e.button === 2) ads = false;
+});
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// The physical key state, tracked whatever the pointer lock does. A key held across the end of a trial never produces a
+// new keydown, so the lock-gated handler alone would start the next round with the key "up" and the player stopped.
+const keysDown = new Set();
+function syncKeys() {
+  if (!me) return;
+  me.key('a', keysDown.has('KeyA'));
+  me.key('d', keysDown.has('KeyD'));
+}
+function onKey(e, down) {
+  const name = KEYMAP[e.code];
+  if (!name || document.pointerLockElement !== cv) return;
+  e.preventDefault();                                            // no browser shortcuts (Ctrl+D etc.) while playing
+  if (me && state === 'running') me.key(name, down);
+}
+document.addEventListener('keydown', e => {
+  if (!KEYMAP[e.code]) return;
+  keysDown.add(e.code);
+  if (!e.repeat) onKey(e, true);
+});
+document.addEventListener('keyup', e => {
+  if (!KEYMAP[e.code]) return;
+  keysDown.delete(e.code);
+  onKey(e, false);
+});
+window.addEventListener('blur', () => {                         // a keyup can be lost when the focus goes away
+  keysDown.clear();
+  if (me) for (const name of ['a', 'd', 'crouch', 'jump']) me.key(name, false);
+});
+
+function resetDuel() {
+  simT = 0; ads = false; lastChanges = 0; changeT = -1;
+  me = SCEN.duel ? TrackPath.makeMover(SCEN) : null;
+  enemy = SCEN.duel ? TrackPath.makeEnemy(trial ? trial.seed : 1, SCEN) : null;
+}
+
+function spark(vals, w = 120, h = 28) {
+  if (vals.length < 2) return '';
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * (w - 4) + 2},${h - 2 - ((v - lo) / span) * (h - 4)}`).join(' ');
+  return `<svg width="${w}" height="${h}"><polyline fill="none" stroke="#ffb347" stroke-width="2" points="${pts}"/></svg>`;
+}
+
+async function showProgress() {
+  const data = await (await fetch('/history')).json();
+  const all = data.history || [];
+  const hist = all.filter(h => h.model === data.model);
+  const skipped = all.length - hist.length;
+  let rows = '';
+  for (const [scen, key, label, k, unit, better] of data.trends) {
+    const vals = hist.map(h => (h.summary[scen] || {})[key]).filter(v => v != null);
+    if (!vals.length) continue;
+    const fmt = v => v == null ? '-' : (v * k).toFixed(1) + unit;
+    const prev = vals.length > 1 ? vals[vals.length - 2] : null, now = vals[vals.length - 1];
+    let arrow = '';
+    if (prev != null && better) arrow = (better === 'up' ? now > prev : now < prev) ? ' ▲' : ' ▼';
+    rows += `<tr><td>${label}</td><td>${fmt(now)}${arrow}</td><td>${fmt(prev)}</td><td>${spark(vals)}</td></tr>`;
+  }
+  const last = hist.length ? hist[hist.length - 1] : null;
+  const physicalKeys = last && last.key_accounting !== 'game-visible';   // older sessions stored the hands, not the game
+  const s = last ? last.summary : {};
+  const on = s.duel_snapkey, off = s.duel_raw;
+  const snap = on && off ? `<p>Enemy hit you <b>${(100 * on.hit_on_me).toFixed(0)}%</b> with the SnapKey, <b>${(100 * off.hit_on_me).toFixed(0)}%</b> with raw A/D (a state you cannot be in in the game).</p>` : '';
+  let rounds = '';
+  if (last) {
+    rounds = '<table><tr><th>round</th><th>what</th><th>aim</th><th>target</th><th>hits on you</th><th>notes</th></tr>' +
+      last.results.filter(r => r != null).map((r, i) => {
+        const tgt = r.dist != null ? `${num(r.dist)} m${r.tgt_speed ? ` / ${num(r.tgt_speed)} m/s` : ''}` : '-';
+        const pct = v => (v == null ? '-' : `${(100 * v).toFixed(0)}%`);
+        return r.scenario === 'duel'
+          ? `<tr><td>${i + 1}</td><td>duel${r.level != null ? ` L${num(r.level)}` : ''}, ${r.snaptap ? 'SnapKey' : 'raw A/D'}</td><td>${(100 * r.on_target).toFixed(1)}%<br><span class="small">${r.err_h_deg != null ? `h ${num(r.err_h_deg)}° v ${num(r.err_v_deg)}°` : ''}</span></td><td>${tgt}</td><td>${pct(r.hit_on_me)}</td><td>${num(r.changes_per_s)} changes/s, ${pct(r.still_frac)} under 0.6 m/s<br><span class="small">${r.tap_rate != null ? `pace ${num(r.tap_rate, 2)} taps/s, flick ${num(r.tap_press_ms, 0)} ms, rhythm ${num(r.rhythm_cv, 2)} · ` : ''}${r.drift_m != null ? `drift ${num(r.drift_m)} m, ${pct(r.out_frac)} outside a 12 m room · ` : ''}${r.key_one_frac != null ? `${physicalKeys ? 'hands' : 'game'}: ${pct(r.key_one_frac)} one${physicalKeys ? '' : `, ${pct(r.key_both_frac)} both`}, ${pct(r.key_none_frac)} none` : '-'}${r.key_a_frac != null ? `, A ${pct(r.key_a_frac)} D ${pct(r.key_d_frac)}, ${pct(r.phys_both_frac)} overlap` : ''}</span></td></tr>`
+          : `<tr><td>${i + 1}</td><td>flick</td><td>${(100 * r.on_target).toFixed(1)}%*</td><td>${tgt}</td><td>-</td><td>${num(r.acquire_s, 2)} s to hit, ${num(r.overshoot_deg)}° over, ${r.flick_hits ?? '-'}/${r.flick_targets ?? '-'}</td></tr>`;
+      }).join('') + '</table>' +
+      '<p class="small">* the flick aim counts the whole round, including the flight to the next target; the hits are the real number.</p>';
+  }
+  const bands = (data.bands || []).map(b => `${b[0]}: ${(100 * b[1]).toFixed(1)}% (n=${b[2]})`).join('  &nbsp; ');
+  const bandLine = bands ? `<p>Aim on the body by target distance, all sessions: ${bands}</p>` : '';
+  msg.innerHTML = `<b>Drill done</b> (session ${hist.length}).${skipped ? ` ${skipped} older session${skipped === 1 ? '' : 's'} used an older target model and ${skipped === 1 ? 'is' : 'are'} not compared.` : ''}${snap}<h2>This session</h2>${rounds}${bandLine}<h2>Progress</h2><table><tr><th></th><th>now</th><th>previous</th><th>trend</th></tr>${rows}</table>
+    <p>▲ better than last time, ▼ worse. ${data.mode === 'train' ? 'The level follows your accuracy and starts where you finished last time.' : 'Same paths and body every session, so the numbers compare.'} You can close this tab.</p>`;
+}
+
+function renderStandaloneIntro() {
+  const btns = Object.entries(STANDALONE_SCENARIOS).map(([k, s]) =>
+    `<button type="button" data-scen="${k}" class="${k === standaloneKey ? 'active' : ''}">${s.label}</button>`
+  ).join('');
+  show(
+    'Standalone 3D aim-tracking benchmark (pointer lock, 20 s rounds, live horizontal/vertical error traces).' +
+    `<div class="controls">${btns}</div>` +
+    `<div class="sens-row"><label for="sens">Mouse sensitivity:</label>` +
+    `<input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}">` +
+    `<span id="sensVal">${standaloneSens.toFixed(1)}</span></div>` +
+    `<p><b>Click anywhere outside the buttons to start</b> (Esc releases the mouse).</p>${roundSummary()}`
+  );
+  msg.querySelectorAll('button[data-scen]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      standaloneKey = btn.dataset.scen;
+      renderStandaloneIntro();
+    });
+  });
+  const slider = msg.querySelector('#sens');
+  if (slider) {
+    const stop = e => e.stopPropagation();
+    slider.addEventListener('click', stop);
+    slider.addEventListener('mousedown', stop);
+    slider.addEventListener('input', e => {
+      e.stopPropagation();
+      standaloneSens = parseFloat(slider.value);
+      scale = standaloneSens;
+      const lbl = msg.querySelector('#sensVal');
+      if (lbl) lbl.textContent = standaloneSens.toFixed(1);
+    });
+  }
+}
+
+cv.addEventListener('click', async () => {
+  if (document.pointerLockElement !== cv) await lock();
+  if (standalone) {
+    if (state === 'intro') { await nextTrial(); hide(); state = 'running'; }
+    else if (state === 'ready') { hide(); state = 'running'; }
+    return;
+  }
+  if (state === 'intro') {
+    try { await calibrate(); await nextTrial(); }
+    catch (_err) { standalone = true; document.exitPointerLock(); state = 'intro'; renderStandaloneIntro(); }
+  } else if (state === 'ready') { state = 'starting'; await post('/go'); hide(); state = 'running'; }
+});
+panel.addEventListener('click', e => {
+  if (e.target.closest('button, input, label')) return;
+  cv.click();
+});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement !== cv && state === 'running') {
+    if (standalone) {
+      state = 'intro';
+      stats = newStats(SCEN); phase = TrackPath.makePath(trial.seed, SCEN); yaw = pitch = 0; resetDuel();
+      renderStandaloneIntro();
+      return;
+    }
+    state = 'ready';
+    stats = newStats(SCEN); phase = TrackPath.makePath(trial.seed, SCEN); yaw = pitch = 0; resetDuel(); post('/pause');
+    show('Paused (mouse released). <b>Click</b> to restart this trial.');
+  }
+});
+
+if (standalone) {
+  renderStandaloneIntro();
+} else {
+  show('Aim-curve scenarios: close tracking, long-range slow tracking, flicks, and recoil. A short calibration first, then 2 warm-ups and the trials (20 s each).<br><b>Click to start</b> (Esc releases the mouse).');
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

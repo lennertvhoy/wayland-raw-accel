@@ -1,0 +1,32 @@
+# Compiled binaries and object files
+/accel-proxy
+*.o
+*.out
+*.so
+
+# Python bytecode and virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local config, secrets, runtime state, and logs
+.env
+.env.*
+!.env.example
+*.log
+*.bak
+*.orig
+*.swp
+*~
+stats.json
+session-*.json
+
+# Editor / agent metadata
+.vscode/
+.idea/
+.claude/
+.opencode/
+.gemini/
+.codex/

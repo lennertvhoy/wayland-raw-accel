@@ -1,0 +1,21 @@
+# wayland-raw-accel example udev rule:
+# Let the logged-in seat user read and grab the pointer node of your gaming mouse
+# so the user-level accel proxy runs without root or adding your user to the `input` group.
+# Pointer nodes only (ID_INPUT_MOUSE=1); keyboard and consumer-control interfaces on
+# composite wireless dongles remain untouched.
+#
+# Find your mouse's USB vendor and model IDs with:
+#   lsusb
+# or:
+#   udevadm info --query=property /dev/input/eventX | grep -E 'ID_VENDOR_ID|ID_MODEL_ID'
+#
+# Replace VVVV and MMMM with your lowercase hex USB vendor/model IDs, then install:
+#   sudo install -m 0644 72-wayland-raw-accel.rules /etc/udev/rules.d/72-wayland-raw-accel.rules
+#   sudo udevadm control --reload && sudo udevadm trigger --action=change --subsystem-match=input
+#
+# Reverse:
+#   sudo rm /etc/udev/rules.d/72-wayland-raw-accel.rules && sudo udevadm control --reload
+
+ACTION=="remove", GOTO="wayland_raw_accel_end"
+# SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", ENV{ID_VENDOR_ID}=="VVVV", ENV{ID_MODEL_ID}=="MMMM", TAG+="uaccess"
+LABEL="wayland_raw_accel_end"

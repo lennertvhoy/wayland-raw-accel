@@ -1,0 +1,20 @@
+[Unit]
+Description=Speed-dependent mouse gain below the Wayland compositor (evdev proxy)
+After=graphical-session.target
+
+[Service]
+# Use a clean system PATH so `#!/usr/bin/env python3` resolves to system Python
+# rather than version-manager shims that spawn extra worker threads under TasksMax.
+Environment=PATH=/usr/bin:/bin
+ExecStart=%h/.local/bin/finals-accel watch
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=10s
+CPUWeight=800
+MemoryMax=64M
+TasksMax=16
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

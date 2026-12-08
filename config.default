@@ -1,0 +1,41 @@
+# wayland-raw-accel / finals-accel default configuration.
+# Copy to ~/.config/finals-mouse-accel/config (or run `finals-accel install`).
+# Edit with `finals-accel set KEY VALUE` or by hand, then `finals-accel reload`.
+# Lines are `key = value`; `#` starts a comment.
+
+# evdev names of the physical mice to proxy (exact match; repeat the key for more).
+# Find your mouse's exact name with `libinput list-devices` or `evtest`.
+# The pointer node of each is grabbed and re-emitted as "finals-accel: <name>".
+device = Example Gaming Mouse
+
+# Mouse hardware DPI. Curves are defined in physical hand speed (cm/s), so a mouse
+# without a DPI here is passed through flat (never a guess). Measure it:
+#   finals-accel measure --device "<name>" --apply
+# which writes a line like:  dpi.Example Gaming Mouse = 3200
+# `dpi = N` sets a fallback for every device without its own line.
+
+# auto   = curve only while a matching window has focus, 1:1 everywhere else (default)
+# always = curve everywhere (desktop too)
+# off    = proxy passes everything through unchanged
+mode = auto
+focus_class = steam_app_2073850
+
+# curve = classic : flat (base) up to offset_cm_s, then eases up to base*cap
+# curve = sync    : pivots around sync_cm_s (gain = base there); slower hand speeds go
+#                   toward base/motivity, faster ones toward base*motivity
+#                   (Raw Accel "Synchronous"/motivity family)
+# curve = table   : monotone cubic Hermite spline through `point = <cm/s> <gain>` knots
+curve = classic
+base = 1.0
+window_ms = 5
+
+# classic
+offset_cm_s = 30
+ramp_cm_s = 40
+cap = 1.5
+
+# sync   gain = base * motivity ^ tanh(gamma * ln(v/sync) / (2*smooth)); smooth 0.5 = plain tanh
+sync_cm_s = 35
+motivity = 1.4
+gamma = 1.0
+smooth = 0.5

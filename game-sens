@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Match another game's turn speed to THE FINALS so the accel curve feels identical.
+
+THE FINALS turns 0.002 degrees per mouse count at in-game sensitivity 2. The accel
+curve multiplies hand counts; it only feels the same in another game if that game also
+turns 0.002 degrees per count it receives (configurable via --target). Otherwise the
+same micro-movement lands somewhere else.
+
+This reads the proxy's game-received counts across exactly one 360-degree turn. The
+counts for a full turn do not depend on the curve: a game's sensitivity is degrees
+per count it receives, so one 360 is always the same number of counts whatever the
+hand did. That makes the shaped (out) counts exactly the right thing to count.
+
+Usage, while the game is focused and the proxy is running:
+
+    game-sens reset           # before the turn
+    (turn the view exactly once, 360 degrees, at a steady slow speed)
+    game-sens report          # deg/count + the slider factor that reaches 0.002
+
+The reported factor assumes the game's slider is linear in degrees-per-count (usual
+for Unreal). Re-measure after changing it; two turns is enough to be sure.
+"""
+
+import json
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+STATE = HOME / '.local/state/finals-mouse-accel'
+STATS = STATE / 'stats.json'
+PIDFILE = STATE / 'proxy.pid'
+BASELINE = STATE / 'sens-baseline.json'
+
+TARGET_DEG_PER_COUNT = 0.002   # THE FINALS, in-game sensitivity 2
+COUNTS_PER_360 = 360.0 / TARGET_DEG_PER_COUNT   # 180000
+
+
+def proxy_pid():
+    try:
+        pid = int(PIDFILE.read_text())
+        os.kill(pid, 0)
+        if Path(f'/proc/{pid}/comm').read_text().strip() == 'accel-proxy':
+            return pid
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def load_stats():
+    pid = proxy_pid()
+    if not pid:
+        sys.exit('proxy is not running: start the game (and let it have focus) first.')
+    before = STATS.stat().st_mtime if STATS.exists() else 0
+    os.kill(pid, signal.SIGUSR2)
+    for _ in range(40):
+        time.sleep(0.05)
+        if STATS.exists() and STATS.stat().st_mtime > before:
+            break
+    try:
+        return json.loads(STATS.read_text())
+    except (OSError, ValueError):
+        sys.exit('could not read the proxy counters (stats.json).')
+
+
+def counts(stats):
+    """Per device name -> (in_counts, out_counts), skipping DPI-less devices."""
+    out = {}
+    for dev in stats.get('devices', []):
+        if dev.get('dpi_unset'):
+            continue
+        out[dev['name']] = (int(dev.get('in_counts', 0)), int(dev.get('out_counts', 0)))
+    return out
+
+
+def reset(_args):
+    stats = load_stats()
+    if not stats.get('focused'):
+        print('note: the game window is not focused right now; the curve is flat, '
+              'but the counts still measure the same thing.', file=sys.stderr)
+    base = counts(stats)
+    if not any(c[0] for c in base.values()):
+        sys.exit('no counts yet: move the mouse once, then reset again.')
+    BASELINE.write_text(json.dumps(base, indent=2))
+    print('baseline saved. Turn the view exactly once, 360 degrees, then run: game-sens report')
+    return 0
+
+
+def report(_args):
+    if not BASELINE.exists():
+        sys.exit('no baseline: run `game-sens reset` first, before the turn.')
+    base = json.loads(BASELINE.read_text())
+    now = counts(load_stats())
+
+    # The mouse actually turned with is the one that moved most.
+    moved = []
+    for name, (in_now, out_now) in now.items():
+        in_base, out_base = base.get(name, (0, 0))
+        moved.append((in_now - in_base, out_now - out_base, name))
+    if not moved:
+        sys.exit('no devices in the counters.')
+    _din, dout, name = max(moved)
+    if dout <= 0:
+        sys.exit('no forward counts since reset: the turn did not register (wrong mouse, '
+                 'or the game lost focus). Reset and try again.')
+
+    apparent = 360.0 / dout
+    factor = dout / COUNTS_PER_360
+    print(f'device         {name}')
+    print(f'360-turn       {dout:,} game-received counts')
+    print(f'this game      {apparent:.5f} deg per count')
+    print(f'THE FINALS     {TARGET_DEG_PER_COUNT:.5f} deg per count (in-game sens 2)')
+    if abs(factor - 1) <= 0.02:
+        print('verdict        already matched: leave the in-game sensitivity alone.')
+    elif factor > 1:
+        print(f'verdict        this game is FASTER per count: lower its in-game slider to '
+              f'{factor:.3f} x its current value (or move it down by {100 * (1 - 1 / factor):.0f}%).')
+    else:
+        print(f'verdict        this game is SLOWER per count: raise its in-game slider to '
+              f'{factor:.3f} x its current value (or move it up by {100 * (1 / factor - 1):.0f}%).')
+    print('note           the factor assumes a linear slider; re-measure after changing it.')
+    return 0
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help'):
+        print(__doc__.strip())
+        return 0
+    cmd = sys.argv[1]
+    if cmd == 'reset':
+        return reset(sys.argv[2:])
+    if cmd == 'report':
+        return report(sys.argv[2:])
+    sys.exit(f'unknown command {cmd!r}; use reset or report.')
+
+
+if __name__ == '__main__':
+    sys.exit(main())
