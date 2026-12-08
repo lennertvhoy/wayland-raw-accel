@@ -3,16 +3,60 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aim Curve Test</title>
+<title>Aim Curve Test — wayland-raw-accel 3D Benchmark</title>
+<meta name="description" content="Playable browser 3D Canvas aim-tracking benchmark for evaluating mouse sensitivity and raw acceleration curves from wayland-raw-accel.">
+<link rel="canonical" href="https://lennertvhoy.github.io/wayland-raw-accel/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wayland-raw-accel">
+<meta property="og:title" content="Aim Curve Test — wayland-raw-accel 3D Benchmark">
+<meta property="og:description" content="Playable browser 3D Canvas aim-tracking benchmark for evaluating mouse sensitivity and raw acceleration curves from wayland-raw-accel.">
+<meta property="og:url" content="https://lennertvhoy.github.io/wayland-raw-accel/">
+<meta property="og:image" content="https://lennertvhoy.github.io/wayland-raw-accel/og-tracktest.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="wayland-raw-accel 3D aim benchmark and physical hand-speed acceleration curve">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Aim Curve Test — wayland-raw-accel 3D Benchmark">
+<meta name="twitter:description" content="Playable browser 3D Canvas aim-tracking benchmark for evaluating mouse sensitivity and raw acceleration curves from wayland-raw-accel.">
+<meta name="twitter:image" content="https://lennertvhoy.github.io/wayland-raw-accel/og-tracktest.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Aim Curve Test — wayland-raw-accel 3D Benchmark",
+  "description": "Playable browser 3D Canvas aim-tracking benchmark for evaluating mouse sensitivity and raw acceleration curves from wayland-raw-accel.",
+  "url": "https://lennertvhoy.github.io/wayland-raw-accel/",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Any (Desktop browser with Pointer Lock)",
+  "isAccessibleForFree": true,
+  "codeRepository": "https://github.com/lennertvhoy/wayland-raw-accel",
+  "author": {
+    "@type": "Person",
+    "name": "Lennert Van Hoyweghen",
+    "url": "https://lennertvhoy.github.io/"
+  }
+}
+</script>
 <style>
-  :root { --bg: #0b0e13; --fg: #e8ecf1; --dim: #8b95a3; --accent: #ffb347; --grid: #1c2430; --target: #e4572e; }
+  :root { --bg: #0b0e13; --surface: #141413; --border: #2c2a26; --fg: #edeae2; --dim: #9a968c; --accent: #ffb347; --amber: #d9a441; --grid: #1c2430; --target: #e4572e; color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, sans-serif; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; }
-  #panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(11, 14, 19, .92); padding: 16px; }
-  #panel div { max-width: 560px; text-align: center; }
+  .topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; background: rgba(20, 20, 19, .92); border-bottom: 1px solid var(--border); backdrop-filter: blur(8px); font-size: 13px; }
+  .topbar-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
+  .topbar-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .topbar-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .topbar-nav a { color: var(--dim); text-decoration: none; transition: color .15s ease; }
+  .topbar-nav a:hover, .topbar-nav a:focus-visible { color: var(--accent); outline: none; }
+  #panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(11, 14, 19, .92); padding: 68px 16px 24px; overflow-y: auto; box-sizing: border-box; }
+  #panel > div { max-width: 580px; width: 100%; text-align: center; }
   #panel h1 { font-size: 22px; margin: 0 0 8px; }
   #panel h2 { font-size: 16px; margin: 14px 0 4px; color: var(--dim); font-weight: 500; }
   #panel p { color: var(--dim); margin: 6px 0; }
+  #panel a { color: var(--amber); text-decoration: underline; text-underline-offset: 2px; }
+  #panel a:hover { color: var(--accent); }
   #panel .small { font-size: 12px; color: var(--dim); }
   #panel p.small { font-size: 12px; margin: 4px 0 0; }
   #panel b { color: var(--accent); }
@@ -22,14 +66,31 @@
   #panel td:first-child, #panel th:first-child { text-align: left; }
   #panel svg { vertical-align: middle; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0 8px; }
-  .controls button { background: #161d27; color: var(--fg); border: 1px solid #2a3648; border-radius: 6px; padding: 7px 12px; font: 13px system-ui, sans-serif; cursor: pointer; }
+  .controls button { background: #191917; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 12px; font: 13px system-ui, sans-serif; cursor: pointer; }
   .controls button:hover { border-color: var(--accent); color: var(--accent); }
-  .controls button.active { background: #222d3d; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .controls button.active { background: #262118; border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .sens-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 12px; font-size: 13px; color: var(--dim); }
   .sens-row input { width: 140px; accent-color: var(--accent); }
+  .math-readout { margin: 10px auto 12px; padding: 10px 14px; background: rgba(20, 20, 19, .85); border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; color: var(--dim); text-align: left; display: grid; gap: 4px; }
+  .math-readout code { color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .mobile-banner { margin: 10px auto 12px; padding: 10px 14px; background: rgba(217, 164, 65, .11); border: 1px solid rgba(217, 164, 65, .45); border-radius: 8px; color: var(--fg); font-size: 13px; text-align: left; line-height: 1.45; }
+  .mobile-banner strong { color: var(--accent); }
+  @media (max-width: 560px) {
+    .topbar { padding: 8px 12px; font-size: 12px; }
+    .topbar-nav { gap: 10px; }
+    #panel { padding-top: 76px; }
+  }
 </style>
 </head>
 <body>
+<header class="topbar" id="topbar">
+  <span class="topbar-brand"><span class="topbar-dot" aria-hidden="true"></span>wayland-raw-accel</span>
+  <nav class="topbar-nav" aria-label="Workshop navigation">
+    <a href="https://lennertvhoy.github.io/">Workshop Hub</a>
+    <a href="https://lennertvhoy.github.io/Lenny_Guides/linux/wayland-raw-accel-and-input/">Field Guide</a>
+    <a href="https://github.com/lennertvhoy/wayland-raw-accel">GitHub Repo</a>
+  </nav>
+</header>
 <canvas id="c"></canvas>
 <div id="panel"><div><h1>Aim Curve Test</h1><p id="msg">Loading…</p></div></div>
 <script>window.TRACKTEST_STANDALONE = true;</script>
@@ -69,7 +130,7 @@ const DEFAULT_SCEN = STANDALONE_SCENARIOS.close;
 let standalone = Boolean(window.TRACKTEST_STANDALONE || location.protocol === 'file:' ||
   location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('standalone'));
 let standaloneKey = 'close', standaloneRound = 0, standaloneSens = 10;
-const cv = document.getElementById('c'), g = cv.getContext('2d'), panel = document.getElementById('panel'), msg = document.getElementById('msg');
+const cv = document.getElementById('c'), g = cv.getContext('2d'), panel = document.getElementById('panel'), msg = document.getElementById('msg'), topbar = document.getElementById('topbar');
 let scale = 1, yaw = 0, pitch = 0, state = 'intro', trial = null, phase = null, calCounts = 0, stats = null, lastT = 0;
 let SCEN = DEFAULT_SCEN, ads = false, me = null, enemy = null, simT = 0, lastChanges = 0, changeT = -1;
 let traceH = [], traceV = [], traceT = 0, lastRound = null, sessionRounds = [], drawError = null;   // the live aim traces, the round that just ended, the rounds so far
@@ -287,10 +348,17 @@ async function post(path, body) {
   return r.json();
 }
 
-function show(html) { msg.innerHTML = html; panel.style.display = 'grid'; }
-function hide() { panel.style.display = 'none'; }
+function show(html) { msg.innerHTML = html; panel.style.display = 'grid'; if (topbar) topbar.style.display = 'flex'; }
+function hide() { panel.style.display = 'none'; if (topbar) topbar.style.display = 'none'; }
+
+function isTouchOrNoPointerLock() {
+  const noLock = typeof cv.requestPointerLock !== 'function';
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  return noLock || coarse;
+}
 
 async function lock() {
+  if (typeof cv.requestPointerLock !== 'function') return;
   try { await cv.requestPointerLock({ unadjustedMovement: true }); }
   catch (e) { await cv.requestPointerLock(); }
 }
@@ -574,17 +642,40 @@ async function showProgress() {
     <p>▲ better than last time, ▼ worse. ${data.mode === 'train' ? 'The level follows your accuracy and starts where you finished last time.' : 'Same paths and body every session, so the numbers compare.'} You can close this tab.</p>`;
 }
 
+function scenarioMathHtml(key, sens) {
+  const s = STANDALONE_SCENARIOS[key] || DEFAULT_SCEN;
+  const degPerCount = DEG_PER_COUNT * sens;
+  const cm360At1600 = (360 / degPerCount) / 1600 * 2.54;
+  const dist = s.dist_min != null ? `${s.dist_min}–${s.dist_max} m` : `${s.dist} m`;
+  const motion = s.speed_deg_s != null ? `${s.speed_deg_s}°/s strafe` :
+    s.speed_mps_min != null ? `${s.speed_mps_min}–${s.speed_mps_max} m/s duel` :
+    `${s.min_angle}–${s.max_angle}° flicks`;
+  return `<div class="math-readout" id="mathReadout">` +
+    `<div><b>${s.label}</b> · ${TRIAL_S} s · target at <code>${dist}</code> (${motion})${s.recoil ? ` · ${s.recoil.rpm} RPM recoil` : ''}</div>` +
+    `<div>Effective turn: <code>${degPerCount.toFixed(4)}°/count</code> · ~<code>${cm360At1600.toFixed(1)} cm/360°</code> at 1600 DPI (flat 1:1 baseline)</div>` +
+    `</div>`;
+}
+
 function renderStandaloneIntro() {
+  const touchOnly = isTouchOrNoPointerLock();
   const btns = Object.entries(STANDALONE_SCENARIOS).map(([k, s]) =>
     `<button type="button" data-scen="${k}" class="${k === standaloneKey ? 'active' : ''}">${s.label}</button>`
   ).join('');
+  const mobileNotice = touchOnly
+    ? `<div class="mobile-banner"><strong>Desktop mouse required for live rounds:</strong> Browser Pointer Lock needs a desktop mouse and keyboard (<code>Esc</code> releases the cursor). You can still inspect the scenarios and sensitivity math below, or read the <a href="https://lennertvhoy.github.io/Lenny_Guides/linux/wayland-raw-accel-and-input/">Field Guide</a> and <a href="https://github.com/lennertvhoy/wayland-raw-accel">source repo</a>.</div>`
+    : '';
+  const startPrompt = touchOnly
+    ? `<p class="small">Open this page on a desktop browser with a mouse to run live 20 s Pointer Lock rounds.</p>`
+    : `<p><b>Click anywhere outside the buttons to start</b> (Esc releases the mouse).</p>`;
   show(
     'Standalone 3D aim-tracking benchmark (pointer lock, 20 s rounds, live horizontal/vertical error traces).' +
+    mobileNotice +
     `<div class="controls">${btns}</div>` +
     `<div class="sens-row"><label for="sens">Mouse sensitivity:</label>` +
     `<input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}">` +
     `<span id="sensVal">${standaloneSens.toFixed(1)}</span></div>` +
-    `<p><b>Click anywhere outside the buttons to start</b> (Esc releases the mouse).</p>${roundSummary()}`
+    scenarioMathHtml(standaloneKey, standaloneSens) +
+    startPrompt + `${roundSummary()}`
   );
   msg.querySelectorAll('button[data-scen]').forEach(btn => {
     btn.addEventListener('click', e => {
@@ -604,11 +695,14 @@ function renderStandaloneIntro() {
       scale = standaloneSens;
       const lbl = msg.querySelector('#sensVal');
       if (lbl) lbl.textContent = standaloneSens.toFixed(1);
+      const readout = msg.querySelector('#mathReadout');
+      if (readout) readout.outerHTML = scenarioMathHtml(standaloneKey, standaloneSens);
     });
   }
 }
 
 cv.addEventListener('click', async () => {
+  if (isTouchOrNoPointerLock()) return;
   if (document.pointerLockElement !== cv) await lock();
   if (standalone) {
     if (state === 'intro') { await nextTrial(); hide(); state = 'running'; }
@@ -621,7 +715,7 @@ cv.addEventListener('click', async () => {
   } else if (state === 'ready') { state = 'starting'; await post('/go'); hide(); state = 'running'; }
 });
 panel.addEventListener('click', e => {
-  if (e.target.closest('button, input, label')) return;
+  if (e.target.closest('button, input, label, a, nav, .mobile-banner, .math-readout')) return;
   cv.click();
 });
 document.addEventListener('pointerlockchange', () => {

@@ -20,7 +20,25 @@ import tempfile
 import time
 
 HOME = Path.home()
-ROOT = Path(__file__).resolve().parent
+
+
+def _resolve_root(script_file=__file__, env=None, home=None):
+    """Locate repo/shared assets: env override, repo clone dir, ../share/wayland-raw-accel, or ~/.local/share."""
+    env = os.environ if env is None else env
+    home = HOME if home is None else Path(home)
+    override = env.get('WAYLAND_RAW_ACCEL_ROOT')
+    if override:
+        return Path(override).expanduser().resolve()
+    here = Path(script_file).resolve().parent
+    if (here / 'accel-proxy.c').is_file():
+        return here
+    for candidate in (here.parent / 'share' / 'wayland-raw-accel', home / '.local' / 'share' / 'wayland-raw-accel'):
+        if (candidate / 'accel-proxy.c').is_file():
+            return candidate
+    return here
+
+
+ROOT = _resolve_root()
 BIN = HOME / '.local/share/finals-mouse-accel/accel-proxy'
 CONFIG = HOME / '.config/finals-mouse-accel/config'
 STATE = HOME / '.local/state/finals-mouse-accel'

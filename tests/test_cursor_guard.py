@@ -490,6 +490,14 @@ class ControlTests(unittest.TestCase):
             m.CONTROL.write_text("not json")
             self.assertEqual(m.read_control(), (False, False))
 
+    def test_help_flag_prints_usage_and_exits_zero(self):
+        import subprocess
+        import sys
+        res = subprocess.run([sys.executable, str(TOOL), "--help"], capture_output=True, text=True, timeout=5)
+        self.assertEqual(res.returncode, 0)
+        self.assertIn("usage:", res.stdout.lower())
+        self.assertIn("finals-cursor-guard", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

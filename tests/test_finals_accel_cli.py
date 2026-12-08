@@ -2263,3 +2263,32 @@ class FreezeTests(LiveConfigCase):
     def test_the_freeze_belongs_to_the_config_it_sits_next_to(self):
         self.assertEqual(self.cli.freeze_path(), self.cli.CONFIG.parent / "freeze")
         self.assertIn("none", self.cli.freeze_line())
+
+
+class RootResolutionTests(unittest.TestCase):
+    def test_root_resolves_env_override_repo_clone_and_installed_share_dir(self):
+        import tempfile
+        cli = load_module()
+        with tempfile.TemporaryDirectory(prefix="wra-root-") as tmp:
+            root = Path(tmp)
+            env_dir = root / "custom"
+            env_dir.mkdir()
+            self.assertEqual(
+                cli._resolve_root(script_file=root / "bin/finals-accel", env={"WAYLAND_RAW_ACCEL_ROOT": str(env_dir)}, home=root),
+                env_dir.resolve(),
+            )
+            repo_dir = root / "repo"
+            repo_dir.mkdir()
+            (repo_dir / "accel-proxy.c").write_text("/* stub */\n")
+            self.assertEqual(
+                cli._resolve_root(script_file=repo_dir / "finals-accel", env={}, home=root),
+                repo_dir.resolve(),
+            )
+            prefix = root / "prefix"
+            (prefix / "bin").mkdir(parents=True)
+            (prefix / "share" / "wayland-raw-accel").mkdir(parents=True)
+            (prefix / "share" / "wayland-raw-accel" / "accel-proxy.c").write_text("/* stub */\n")
+            self.assertEqual(
+                cli._resolve_root(script_file=prefix / "bin" / "finals-accel", env={}, home=root),
+                (prefix / "share" / "wayland-raw-accel").resolve(),
+            )

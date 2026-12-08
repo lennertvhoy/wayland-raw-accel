@@ -93,7 +93,7 @@ Copy [`config.default`](config.default) to `~/.config/finals-mouse-accel/config`
 To grant your logged-in seat access to only your mouse's pointer node (without root or the `input` group), look up its USB vendor/product IDs via `lsusb` or `udevadm info`, edit [`udev/72-wayland-raw-accel.rules.example`](udev/72-wayland-raw-accel.rules.example), and install it:
 
 ```bash
-sudo install -m 0644 72-wayland-raw-accel.rules /etc/udev/rules.d/72-wayland-raw-accel.rules
+sudo install -m 0644 udev/72-wayland-raw-accel.rules.example /etc/udev/rules.d/72-wayland-raw-accel.rules
 sudo udevadm control --reload && sudo udevadm trigger --action=change --subsystem-match=input
 ```
 
@@ -136,3 +136,7 @@ make build && make test
 ## License
 
 MIT — Copyright (c) 2026 Lennert Van Hoyweghen. See [LICENSE](LICENSE).
+
+---
+
+Part of [lennertvhoy.github.io](https://lennertvhoy.github.io/) · Companion guide in [Lenny Guides — Wayland Raw Accel & Input](https://lennertvhoy.github.io/Lenny_Guides/linux/wayland-raw-accel-and-input/)

@@ -10,7 +10,7 @@
 #   udevadm info --query=property /dev/input/eventX | grep -E 'ID_VENDOR_ID|ID_MODEL_ID'
 #
 # Replace VVVV and MMMM with your lowercase hex USB vendor/model IDs, then install:
-#   sudo install -m 0644 72-wayland-raw-accel.rules /etc/udev/rules.d/72-wayland-raw-accel.rules
+#   sudo install -m 0644 udev/72-wayland-raw-accel.rules.example /etc/udev/rules.d/72-wayland-raw-accel.rules
 #   sudo udevadm control --reload && sudo udevadm trigger --action=change --subsystem-match=input
 #
 # Reverse:

@@ -23,6 +23,7 @@ second source for setups where the cursor probe cannot reach XWayland.
 disables it. The decision logic (`Guard`) is pure and unit-tested; everything that touches the system is in
 `Hypr`/`Activity`/`CursorProbe`.
 """
+import argparse
 import ctypes
 import ctypes.util
 import json
@@ -428,7 +429,16 @@ def run(hypr, activity, game_present, clock=time.monotonic, sleep=time.sleep,
     write_stats(guard, wall())   # a final snapshot when the loop ends
 
 
-def main():
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="finals-cursor-guard",
+        description="Watch fullscreen XWayland games on Hyprland and warp an escaped cursor back onto the game monitor.",
+    )
+    return parser
+
+
+def main(argv=None):
+    build_parser().parse_args(argv)
     print("finals-cursor-guard: watching for " + ", ".join(cls for cls in GAME_CLASSES), flush=True)
     run(Hypr(), Activity(), game_running)
 
