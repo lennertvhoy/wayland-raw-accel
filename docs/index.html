@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-viodq9xNAKqeSsIThelel5U35rGirKmH/6f0V7Aikck='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aim Curve Test | wayland-raw-accel 3D Benchmark</title>
 <meta name="description" content="Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).">
@@ -43,6 +44,8 @@
 <style>
   :root { --bg: #11111b; --surface: #181825; --border: #313244; --fg: #cdd6f4; --dim: #bac2de; --accent: #eba0ac; --amber: #fab387; --teal: #94e2d5; --grid: #1e1e2e; --target: #f38ba8; color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, sans-serif; overflow: hidden; }
+  .skip-link { position: absolute; left: -9999px; top: 0; background: var(--accent); color: #11111b; padding: 8px 14px; border-radius: 6px; font-weight: 700; font-size: 13px; text-decoration: none; z-index: 200; }
+  .skip-link:focus { left: 12px; top: 12px; outline: 2px solid var(--fg); outline-offset: 2px; }
   canvas { display: block; width: 100vw; height: 100vh; }
   #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; background: rgba(17, 17, 27, .94); padding: 62px 16px 32px; overflow-y: auto; box-sizing: border-box; }
   #panel > div { margin: auto 0; max-width: 660px; width: 100%; text-align: center; }
@@ -529,9 +532,13 @@
 /* lvh-ecosystem-nav:end */
 .lvh-eco-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 40; width: 100%; }
 .lvh-eco-bar .lvh-eco-inner { width: 100%; max-width: 1220px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
 </style>
 </head>
 <body>
+<a class="skip-link" href="#panel">Skip to benchmark</a>
 <!-- lvh-ecosystem-bar:start -->
 <nav class="lvh-eco-bar" aria-label="Site sections" data-lvh-nav-version="2026-12-13.2" data-lvh-active="labs">
   <div class="lvh-eco-inner">
