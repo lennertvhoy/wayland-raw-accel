@@ -1251,6 +1251,7 @@ static int run_service(struct state *st)
     return 0;
 }
 
+#ifndef ACCEL_PROXY_NO_MAIN
 int main(int argc, char **argv)
 {
     const char *cfg_path = NULL;
@@ -1340,3 +1341,4 @@ int main(int argc, char **argv)
     }
     return run_service(&st);
 }
+#endif

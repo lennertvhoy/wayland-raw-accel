@@ -4,7 +4,7 @@ LDFLAGS ?= -lm
 PREFIX  ?= $(HOME)/.local
 DATADIR ?= $(PREFIX)/share/wayland-raw-accel
 
-.PHONY: all build test install clean
+.PHONY: all build test test-c install clean
 
 all: build
 
@@ -13,8 +13,13 @@ build: accel-proxy
 accel-proxy: accel-proxy.c
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
 
-test:
-	python3 -m unittest discover -s tests -p 'test_*.py' -v
+test-c: tests/test_replay.c accel-proxy.c
+	$(CC) $(CFLAGS) -Wno-unused-function -o tests/test_replay tests/test_replay.c $(LDFLAGS)
+	./tests/test_replay
+	rm -f tests/test_replay
+
+test: test-c
+	python3 -B -m unittest discover -s tests -p 'test_*.py' -v
 
 install: accel-proxy
 	install -Dm755 accel-proxy "$(PREFIX)/share/finals-mouse-accel/accel-proxy"
@@ -33,4 +38,4 @@ install: accel-proxy
 	install -Dm644 udev/72-wayland-raw-accel.rules.example "$(DATADIR)/udev/72-wayland-raw-accel.rules.example"
 
 clean:
-	rm -f accel-proxy *.o
+	rm -f accel-proxy tests/test_replay *.o

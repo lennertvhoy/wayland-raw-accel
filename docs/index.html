@@ -75,6 +75,23 @@
   .math-readout code { color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .mobile-banner { margin: 10px auto 12px; padding: 10px 14px; background: rgba(217, 164, 65, .11); border: 1px solid rgba(217, 164, 65, .45); border-radius: 8px; color: var(--fg); font-size: 13px; text-align: left; line-height: 1.45; }
   .mobile-banner strong { color: var(--accent); }
+  .ab-panel { margin: 10px auto 12px; padding: 12px 14px; background: rgba(20, 20, 19, .9); border: 1px solid var(--border); border-radius: 8px; text-align: left; font-size: 12.5px; color: var(--dim); display: grid; gap: 9px; }
+  .ab-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .ab-title { color: var(--fg); font-weight: 600; font-size: 13px; }
+  .ab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ab-panel button { background: #191917; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font: 12px system-ui, sans-serif; cursor: pointer; }
+  .ab-panel button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .ab-panel button.active { background: #262118; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .ab-panel button:disabled { opacity: .45; cursor: not-allowed; }
+  .ab-panel input[type="number"] { background: #0f1217; color: var(--fg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 7px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; width: 88px; }
+  .ab-panel input[type="number"].tiny { width: 56px; }
+  .ab-panel label { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); }
+  .ab-panel code { color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  .ab-table { width: 100%; margin: 4px 0 0 !important; font-size: 12px !important; border-top: 1px solid var(--border); }
+  .ab-table th, .ab-table td { padding: 4px 6px !important; }
+  .ab-pill { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .ab-pill.arm-a { background: rgba(111, 179, 210, .16); color: #6fb3d2; }
+  .ab-pill.arm-b { background: rgba(255, 179, 71, .16); color: var(--accent); }
   @media (max-width: 560px) {
     .topbar { padding: 8px 12px; font-size: 12px; }
     .topbar-nav { gap: 10px; }
@@ -130,6 +147,9 @@ const DEFAULT_SCEN = STANDALONE_SCENARIOS.close;
 let standalone = Boolean(window.TRACKTEST_STANDALONE || location.protocol === 'file:' ||
   location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('standalone'));
 let standaloneKey = 'close', standaloneRound = 0, standaloneSens = 10;
+let abSeed = 421337, abArm = 'A', abAutoAlternate = true, unadjustedLock = false;
+let abAccelCfg = { curve: 'classic', base: 1.0, dpi: 1600, offset_cm_s: 25, ramp_cm_s: 35, cap: 1.5, window_ms: 5 };
+let abSpeedEma = 0, abLastMoveMs = 0, abLastGain = 1.0;
 const cv = document.getElementById('c'), g = cv.getContext('2d'), panel = document.getElementById('panel'), msg = document.getElementById('msg'), topbar = document.getElementById('topbar');
 let scale = 1, yaw = 0, pitch = 0, state = 'intro', trial = null, phase = null, calCounts = 0, stats = null, lastT = 0;
 let SCEN = DEFAULT_SCEN, ads = false, me = null, enemy = null, simT = 0, lastChanges = 0, changeT = -1;
@@ -264,6 +284,12 @@ function drawLive() {
     const spd = phase.speed_mps ? ` / ${phase.speed_mps.toFixed(1)} m/s` : '';
     g.fillText(`target ${phase.dist.toFixed(1)} m${spd}`, W - 20 * d, 50 * d);
   }
+  if (standalone && trial) {
+    g.textAlign = 'right'; g.fillStyle = abArm === 'B' ? '#ffb347' : '#6fb3d2';
+    const armLabel = abArm === 'B' ? `Run B · Accel (${abLastGain.toFixed(2)}x)` : 'Run A · Baseline (1:1)';
+    const rmsNow = Math.sqrt(stats.err_sq / t);
+    g.fillText(`${armLabel}   seed ${trial.seed}   RMS ${rmsNow.toFixed(2)}°`, W - 20 * d, 70 * d);
+  }
   drawTrace();
 }
 
@@ -359,23 +385,37 @@ function isTouchOrNoPointerLock() {
 
 async function lock() {
   if (typeof cv.requestPointerLock !== 'function') return;
-  try { await cv.requestPointerLock({ unadjustedMovement: true }); }
-  catch (e) { await cv.requestPointerLock(); }
+  try { await cv.requestPointerLock({ unadjustedMovement: true }); unadjustedLock = true; }
+  catch (e) { unadjustedLock = false; await cv.requestPointerLock(); }
 }
 
 document.addEventListener('mousemove', e => {
   if (document.pointerLockElement !== cv) return;
   if (state === 'calibrating') { calCounts += Math.abs(e.movementX) + Math.abs(e.movementY); return; }
   if (state !== 'running') return;
-  const k = DEG_PER_COUNT * scale * sensNow();
+  let gain = 1.0;
+  if (standalone && abArm === 'B') {
+    const nowMs = performance.now();
+    const dtMs = abLastMoveMs ? Math.max(0.25, Math.min(50, nowMs - abLastMoveMs)) : 8;
+    abLastMoveMs = nowMs;
+    const mag = Math.hypot(e.movementX, e.movementY);
+    const dtr = dtMs > 4 ? 1 : dtMs;
+    const win = Math.max(1, abAccelCfg.window_ms || 5);
+    abSpeedEma = abSpeedEma * Math.exp(-dtMs / win) + (mag / dtr) * (1 - Math.exp(-dtr / win));
+    const cmPerS = abSpeedEma * 1000 * 2.54 / Math.max(100, abAccelCfg.dpi || 1600);
+    gain = TrackPath.classicCurveGain(cmPerS, abAccelCfg);
+  }
+  abLastGain = gain;
+  const k = DEG_PER_COUNT * scale * sensNow() * gain;
   if (SCEN.kind === 'recoil' && stats) stats.hand_down += Math.max(0, e.movementY) * k;
   yaw += e.movementX * k;
   pitch = Math.max(-89, Math.min(89, pitch - e.movementY * k));
 });
 
 function newStats(sc) {
-  return { time: 0, err: 0, err_h: 0, err_v: 0, on: 0, shots: 0, fire_s: 0, kick: 0, hand_down: 0, ads_s: 0,
-           ammo: sc.kind === 'recoil' ? sc.recoil.mag : 0, reload: 0, shotT: 0, shotN: 0, firing: false };
+  return { time: 0, err: 0, err_sq: 0, err_h: 0, err_v: 0, on: 0, shots: 0, fire_s: 0, kick: 0, hand_down: 0, ads_s: 0,
+           ammo: sc.kind === 'recoil' ? sc.recoil.mag : 0, reload: 0, shotT: 0, shotN: 0, firing: false,
+           overshoots: 0, lastSide: 0, wasOn: false, offSince: 0, first_acquire_s: null, acquire_samples: [], frame_ms: [] };
 }
 
 function fireUpdate(dt) {
@@ -408,8 +448,10 @@ function fireUpdate(dt) {
 }
 
 function frame(t) {
-  const dt = Math.min(.05, (t - lastT) / 1000 || 0); lastT = t;
+  const rawDtMs = lastT ? (t - lastT) : 0;
+  const dt = Math.min(.05, rawDtMs / 1000 || 0); lastT = t;
   if (state === 'running') {
+    if (rawDtMs > 0 && rawDtMs < 500) stats.frame_ms.push(rawDtMs);
     if (SCEN.kind === 'recoil') fireUpdate(dt);
     syncKeys();                                               // the physical keys, not just the ones the lock delivered
     phase.step(dt);
@@ -419,9 +461,23 @@ function frame(t) {
     const err = angErr(taz, tel), radiusDeg = Math.atan2(SCEN.radius, phase.dist || 4) * 180 / Math.PI;
     const onTarget = SCEN.body ? TrackPath.aimOnTarget(SCEN, phase.dist || 4, yaw, pitch, taz, tel) : err <= radiusDeg;
     if (phase.observe) phase.observe(err);
-    stats.time += dt; stats.err += err * dt; if (onTarget) stats.on += dt;
-    stats.err_h += Math.abs(wrapDeg(taz - yaw)) * dt;       // sideways error: tracking the strafing target
-    stats.err_v += Math.abs(tel - pitch) * dt;               // up/down error: recoil and vertical control
+    stats.time += dt; stats.err += err * dt; stats.err_sq += err * err * dt; if (onTarget) stats.on += dt;
+    const dazSigned = wrapDeg(taz - yaw);
+    stats.err_h += Math.abs(dazSigned) * dt;                  // sideways error: tracking the strafing target
+    stats.err_v += Math.abs(tel - pitch) * dt;                // up/down error: recoil and vertical control
+    const halfW = SCEN.body ? Math.atan2(SCEN.body.half_w, phase.dist || 4) * 180 / Math.PI : radiusDeg;
+    const side = dazSigned < -halfW ? -1 : dazSigned > halfW ? 1 : 0;
+    if (side !== 0) {
+      if (stats.lastSide !== 0 && side === -stats.lastSide) stats.overshoots++;
+      stats.lastSide = side;
+    }
+    if (onTarget && !stats.wasOn) {
+      if (stats.first_acquire_s == null) stats.first_acquire_s = stats.time;
+      if (stats.offSince != null) { stats.acquire_samples.push(stats.time - stats.offSince); stats.offSince = null; }
+    } else if (!onTarget && stats.wasOn) {
+      stats.offSince = stats.time;
+    }
+    stats.wasOn = onTarget;
     traceT += dt;                                            // the live aim traces, 20 samples a second
     if (traceT >= 0.05) {
       traceT = 0;
@@ -455,8 +511,9 @@ async function calibrate() {
 function startTrial(res) {
   trial = res; SCEN = res.scenario || DEFAULT_SCEN;
   yaw = 0; pitch = 0; phase = TrackPath.makePath(res.seed, SCEN); stats = newStats(SCEN); resetDuel();
+  abSpeedEma = 0; abLastMoveMs = 0; abLastGain = 1.0;
   traceH = []; traceV = []; traceT = 0;
-  if (!res.warmup && res.index === 1) { lastRound = null; sessionRounds = []; }
+  if (!standalone && !res.warmup && res.index === 1) { lastRound = null; sessionRounds = []; }
   const label = res.warmup ? `Warm-up ${res.index} of ${res.warmups}` : `Trial ${res.index} of ${res.total}`;
   let how = 'Keep the dot on the target';
   if (SCEN.kind === 'long') how = 'Keep the dot on the distant, slowly strafing target';
@@ -505,9 +562,9 @@ async function nextTrial() {
   if (standalone) {
     standaloneRound++;
     scale = standaloneSens;
+    const seed = (abSeed >>> 0) || 1;
     startTrial({ id: standaloneRound, index: standaloneRound, total: 99, warmup: false, warmups: 0,
-      seed: ((Date.now() ^ (standaloneRound * 2654435761)) >>> 0) || 1,
-      scenario: STANDALONE_SCENARIOS[standaloneKey] || DEFAULT_SCEN });
+      seed, arm: abArm, scenario: STANDALONE_SCENARIOS[standaloneKey] || DEFAULT_SCEN });
     return;
   }
   const res = await post('/next');
@@ -522,17 +579,49 @@ async function nextTrial() {
 
 async function finishTrial() {
   state = 'between';
-  const body = { id: trial.id, err_deg: stats.err / stats.time, on_target: stats.on / stats.time, ads_frac: stats.ads_s / stats.time,
-                 err_h_deg: stats.err_h / stats.time, err_v_deg: stats.err_v / stats.time };
+  const dur = Math.max(1e-6, stats.time);
+  const framePct = TrackPath.percentiles(stats.frame_ms);
+  const body = {
+    id: trial.id,
+    arm: standalone ? (trial.arm || abArm) : null,
+    mode: standalone ? ((trial.arm || abArm) === 'B' ? 'accel' : 'baseline') : 'cli',
+    seed: trial.seed,
+    scenario: standaloneKey,
+    duration_s: dur,
+    err_deg: stats.err / dur,
+    rms_err_deg: Math.sqrt(stats.err_sq / dur),
+    on_target: stats.on / dur,
+    ads_frac: stats.ads_s / dur,
+    err_h_deg: stats.err_h / dur,
+    err_v_deg: stats.err_v / dur,
+    overshoot_count: stats.overshoots,
+    first_acquire_s: stats.first_acquire_s,
+    frame_time_ms: framePct,
+    sens_scale: scale,
+    accel_config: (standalone && (trial.arm || abArm) === 'B')
+      ? { ...abAccelCfg }
+      : { curve: 'flat', base: 1.0, dpi: abAccelCfg.dpi, offset_cm_s: 0, ramp_cm_s: 0, cap: 1.0, window_ms: 0 },
+    browser: {
+      userAgent: navigator.userAgent,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      viewport: [innerWidth, innerHeight],
+      unadjustedMovement: unadjustedLock,
+    },
+    timestamp: new Date().toISOString(),
+  };
   if (phase.dist) body.dist = phase.dist;                     // where the target was (m): the aim number depends on it
   if (phase.speed_mps) body.tgt_speed = phase.speed_mps;       // how fast the target moved (m/s)
   try {
     Object.assign(body, phase.metrics ? phase.metrics() : {});
     if (me) Object.assign(body, me.metrics(), enemy.metrics());
   } catch (e) { console.error('metrics failed', e); }          // a broken metric must not strand the round
+  if (body.acquire_s == null) {
+    const samples = stats.acquire_samples;
+    body.acquire_s = samples.length ? samples.reduce((a, b) => a + b, 0) / samples.length : stats.first_acquire_s;
+  }
   if (SCEN.kind === 'recoil') {
     body.shots = stats.shots;
-    body.fire_frac = stats.fire_s / stats.time;
+    body.fire_frac = stats.fire_s / dur;
     body.kick_deg = stats.kick;
     body.hand_down_deg = stats.hand_down;
     body.corr_ratio = stats.kick > 0 ? stats.hand_down / stats.kick : 1;
@@ -541,6 +630,7 @@ async function finishTrial() {
   lastRound = body;
   if (!trial.warmup) sessionRounds.push(body);
   if (standalone) {
+    if (abAutoAlternate) abArm = abArm === 'A' ? 'B' : 'A';
     document.exitPointerLock();
     state = 'intro';
     renderStandaloneIntro();
@@ -642,17 +732,118 @@ async function showProgress() {
     <p>▲ better than last time, ▼ worse. ${data.mode === 'train' ? 'The level follows your accuracy and starts where you finished last time.' : 'Same paths and body every session, so the numbers compare.'} You can close this tab.</p>`;
 }
 
+function buildAbSummary() {
+  const summarize = arm => {
+    const list = sessionRounds.filter(r => r.arm === arm);
+    if (!list.length) return null;
+    const avg = fn => {
+      const vals = list.map(fn).filter(v => v != null && Number.isFinite(v));
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    };
+    return {
+      n: list.length,
+      rms_err_deg: avg(r => r.rms_err_deg),
+      on_target: avg(r => r.on_target),
+      overshoot_count: avg(r => r.overshoot_count),
+      acquire_s: avg(r => r.acquire_s),
+      frame_p50_ms: avg(r => r.frame_time_ms && r.frame_time_ms.p50),
+      frame_p95_ms: avg(r => r.frame_time_ms && r.frame_time_ms.p95),
+      frame_p99_ms: avg(r => r.frame_time_ms && r.frame_time_ms.p99),
+    };
+  };
+  return { A_baseline: summarize('A'), B_accel: summarize('B') };
+}
+
+function downloadBlob(filename, text, mime) {
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportTrialsJson() {
+  const payload = {
+    schema: 'wayland-raw-accel.ab-trial.v1',
+    exported_at: new Date().toISOString(),
+    seed: (abSeed >>> 0) || 1,
+    scenario: standaloneKey,
+    declared_accel_config: { ...abAccelCfg },
+    browser: {
+      userAgent: navigator.userAgent,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      viewport: [innerWidth, innerHeight],
+      unadjustedMovement: unadjustedLock,
+    },
+    summary: buildAbSummary(),
+    trials: sessionRounds,
+  };
+  downloadBlob(`wayland-raw-accel-ab-seed-${payload.seed}.json`, JSON.stringify(payload, null, 2) + '\n', 'application/json');
+}
+
+function exportTrialsCsv() {
+  const seed = (abSeed >>> 0) || 1;
+  downloadBlob(`wayland-raw-accel-ab-seed-${seed}.csv`, TrackPath.trialsToCsv(sessionRounds), 'text/csv;charset=utf-8');
+}
+
+function abPanelHtml() {
+  const summary = buildAbSummary();
+  const hasRounds = sessionRounds.length > 0;
+  let tableHtml = '';
+  if (hasRounds) {
+    const rowFor = (label, cls, s) => s
+      ? `<tr><td><span class="ab-pill ${cls}">${label}</span> (n=${s.n})</td>` +
+        `<td>${num(s.rms_err_deg, 2)}°</td>` +
+        `<td>${s.on_target != null ? (100 * s.on_target).toFixed(1) + '%' : '-'}</td>` +
+        `<td>${num(s.overshoot_count, 1)}</td>` +
+        `<td>${num(s.acquire_s, 2)} s</td>` +
+        `<td>${num(s.frame_p50_ms, 1)} / ${num(s.frame_p95_ms, 1)} / ${num(s.frame_p99_ms, 1)}</td></tr>`
+      : '';
+    tableHtml = `<table class="ab-table"><thead><tr><th>Arm</th><th>RMS Err</th><th>On Target</th><th>Overshoots</th><th>Acquire</th><th>Frame p50/p95/p99 ms</th></tr></thead><tbody>` +
+      rowFor('A · Baseline', 'arm-a', summary.A_baseline) +
+      rowFor('B · Accel', 'arm-b', summary.B_accel) +
+      `</tbody></table>`;
+  }
+  return `<div class="ab-panel" id="abPanel">` +
+    `<div class="ab-header"><span class="ab-title">Seeded A/B Trial Mode (Mulberry32)</span>` +
+    `<span>Recorded: <code>${sessionRounds.length}</code> trial${sessionRounds.length === 1 ? '' : 's'}</span></div>` +
+    `<div class="ab-row">` +
+    `<button type="button" id="armA" class="${abArm === 'A' ? 'active' : ''}">Run A · Baseline (1:1)</button>` +
+    `<button type="button" id="armB" class="${abArm === 'B' ? 'active' : ''}">Run B · Accel Curve</button>` +
+    `<label><input type="checkbox" id="autoAlt" ${abAutoAlternate ? 'checked' : ''}> Auto-alternate A ↔ B</label>` +
+    `</div>` +
+    `<div class="ab-row">` +
+    `<label for="seedInput">Seed: <input id="seedInput" type="number" min="1" max="4294967295" step="1" value="${(abSeed >>> 0) || 1}"></label>` +
+    `<button type="button" id="newSeed">Randomize Seed</button>` +
+    `<label for="cfgDpi">DPI: <input id="cfgDpi" class="tiny" type="number" min="100" max="32000" step="100" value="${abAccelCfg.dpi}"></label>` +
+    `<label for="cfgOffset">Offset: <input id="cfgOffset" class="tiny" type="number" min="0" max="200" step="1" value="${abAccelCfg.offset_cm_s}"> cm/s</label>` +
+    `<label for="cfgCap">Cap: <input id="cfgCap" class="tiny" type="number" min="1" max="4" step="0.05" value="${abAccelCfg.cap}">x</label>` +
+    `</div>` +
+    `<div class="ab-row">` +
+    `<button type="button" id="exportJson">Export Trial JSON</button>` +
+    `<button type="button" id="exportCsv" ${hasRounds ? '' : 'disabled'}>Export Trial CSV</button>` +
+    `<button type="button" id="resetTrials" ${hasRounds ? '' : 'disabled'}>Clear Trials</button>` +
+    `<span>Same seed replays identical target path for A vs B.</span>` +
+    `</div>` +
+    tableHtml +
+    `</div>`;
+}
+
 function scenarioMathHtml(key, sens) {
   const s = STANDALONE_SCENARIOS[key] || DEFAULT_SCEN;
   const degPerCount = DEG_PER_COUNT * sens;
-  const cm360At1600 = (360 / degPerCount) / 1600 * 2.54;
+  const cm360AtDpi = (360 / degPerCount) / Math.max(100, abAccelCfg.dpi) * 2.54;
   const dist = s.dist_min != null ? `${s.dist_min}–${s.dist_max} m` : `${s.dist} m`;
   const motion = s.speed_deg_s != null ? `${s.speed_deg_s}°/s strafe` :
     s.speed_mps_min != null ? `${s.speed_mps_min}–${s.speed_mps_max} m/s duel` :
     `${s.min_angle}–${s.max_angle}° flicks`;
+  const armDesc = abArm === 'B'
+    ? `Run B Accel (classic: offset ${abAccelCfg.offset_cm_s} cm/s, ramp ${abAccelCfg.ramp_cm_s} cm/s, cap ${abAccelCfg.cap}x)`
+    : 'Run A Baseline (flat 1:1)';
   return `<div class="math-readout" id="mathReadout">` +
     `<div><b>${s.label}</b> · ${TRIAL_S} s · target at <code>${dist}</code> (${motion})${s.recoil ? ` · ${s.recoil.rpm} RPM recoil` : ''}</div>` +
-    `<div>Effective turn: <code>${degPerCount.toFixed(4)}°/count</code> · ~<code>${cm360At1600.toFixed(1)} cm/360°</code> at 1600 DPI (flat 1:1 baseline)</div>` +
+    `<div>Active arm: <code>${armDesc}</code> · <code>${degPerCount.toFixed(4)}°/count</code> (~<code>${cm360AtDpi.toFixed(1)} cm/360°</code> at ${abAccelCfg.dpi} DPI)</div>` +
     `</div>`;
 }
 
@@ -666,7 +857,7 @@ function renderStandaloneIntro() {
     : '';
   const startPrompt = touchOnly
     ? `<p class="small">Open this page on a desktop browser with a mouse to run live 20 s Pointer Lock rounds.</p>`
-    : `<p><b>Click anywhere outside the buttons to start</b> (Esc releases the mouse).</p>`;
+    : `<p><b>Click anywhere outside the controls to start ${abArm === 'B' ? 'Run B (Accel)' : 'Run A (Baseline)'} on seed ${(abSeed >>> 0) || 1}</b> (Esc releases the mouse).</p>`;
   show(
     'Standalone 3D aim-tracking benchmark (pointer lock, 20 s rounds, live horizontal/vertical error traces).' +
     mobileNotice +
@@ -674,9 +865,11 @@ function renderStandaloneIntro() {
     `<div class="sens-row"><label for="sens">Mouse sensitivity:</label>` +
     `<input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}">` +
     `<span id="sensVal">${standaloneSens.toFixed(1)}</span></div>` +
+    abPanelHtml() +
     scenarioMathHtml(standaloneKey, standaloneSens) +
     startPrompt + `${roundSummary()}`
   );
+  const stop = e => e.stopPropagation();
   msg.querySelectorAll('button[data-scen]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -686,7 +879,6 @@ function renderStandaloneIntro() {
   });
   const slider = msg.querySelector('#sens');
   if (slider) {
-    const stop = e => e.stopPropagation();
     slider.addEventListener('click', stop);
     slider.addEventListener('mousedown', stop);
     slider.addEventListener('input', e => {
@@ -699,6 +891,40 @@ function renderStandaloneIntro() {
       if (readout) readout.outerHTML = scenarioMathHtml(standaloneKey, standaloneSens);
     });
   }
+  const bindBtn = (id, fn) => {
+    const el = msg.querySelector(id);
+    if (el) el.addEventListener('click', e => { e.stopPropagation(); fn(); });
+  };
+  bindBtn('#armA', () => { abArm = 'A'; renderStandaloneIntro(); });
+  bindBtn('#armB', () => { abArm = 'B'; renderStandaloneIntro(); });
+  bindBtn('#newSeed', () => {
+    abSeed = ((Date.now() ^ ((Math.random() * 0xffffffff) >>> 0)) >>> 0) || 1;
+    renderStandaloneIntro();
+  });
+  bindBtn('#exportJson', exportTrialsJson);
+  bindBtn('#exportCsv', exportTrialsCsv);
+  bindBtn('#resetTrials', () => { sessionRounds = []; lastRound = null; standaloneRound = 0; renderStandaloneIntro(); });
+
+  const autoAltEl = msg.querySelector('#autoAlt');
+  if (autoAltEl) {
+    autoAltEl.addEventListener('click', stop);
+    autoAltEl.addEventListener('change', e => { e.stopPropagation(); abAutoAlternate = autoAltEl.checked; });
+  }
+  const bindNum = (id, onVal) => {
+    const el = msg.querySelector(id);
+    if (!el) return;
+    el.addEventListener('click', stop);
+    el.addEventListener('mousedown', stop);
+    el.addEventListener('change', e => {
+      e.stopPropagation();
+      const v = Number(el.value);
+      if (Number.isFinite(v)) { onVal(v); renderStandaloneIntro(); }
+    });
+  };
+  bindNum('#seedInput', v => { abSeed = (Math.max(1, Math.floor(v)) >>> 0) || 1; });
+  bindNum('#cfgDpi', v => { abAccelCfg.dpi = Math.max(100, Math.min(32000, v)); });
+  bindNum('#cfgOffset', v => { abAccelCfg.offset_cm_s = Math.max(0, Math.min(200, v)); });
+  bindNum('#cfgCap', v => { abAccelCfg.cap = Math.max(1.0, Math.min(4.0, v)); });
 }
 
 cv.addEventListener('click', async () => {
@@ -715,7 +941,7 @@ cv.addEventListener('click', async () => {
   } else if (state === 'ready') { state = 'starting'; await post('/go'); hide(); state = 'running'; }
 });
 panel.addEventListener('click', e => {
-  if (e.target.closest('button, input, label, a, nav, .mobile-banner, .math-readout')) return;
+  if (e.target.closest('button, input, select, label, a, nav, .mobile-banner, .math-readout, .ab-panel')) return;
   cv.click();
 });
 document.addEventListener('pointerlockchange', () => {

@@ -308,6 +308,85 @@ function makeEnemy(seed, sc) {
   };
 }
 
-const API = { rng, trackSpeed, trackSpeedParts, aimOffsets, aimOnTarget, makePath, makeMover, makeEnemy };
+// Frame-time and error percentile helper for reproducible A/B trial exports.
+function percentiles(values) {
+  if (!Array.isArray(values) || !values.length) return { p50: null, p95: null, p99: null, count: 0, mean: null };
+  const sorted = values.filter(v => Number.isFinite(v) && v >= 0).sort((a, b) => a - b);
+  if (!sorted.length) return { p50: null, p95: null, p99: null, count: 0, mean: null };
+  const pick = q => {
+    const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1));
+    return sorted[idx];
+  };
+  const mean = sorted.reduce((a, b) => a + b, 0) / sorted.length;
+  return { p50: pick(0.50), p95: pick(0.95), p99: pick(0.99), count: sorted.length, mean };
+}
+
+// Standalone browser preview of the classic accel curve (same formula as accel-proxy.c).
+function classicCurveGain(cmPerSec, cfg) {
+  const base = cfg && cfg.base != null ? cfg.base : 1.0;
+  const offset = cfg && cfg.offset_cm_s != null ? cfg.offset_cm_s : 25.0;
+  const ramp = Math.max(1e-6, cfg && cfg.ramp_cm_s != null ? cfg.ramp_cm_s : 35.0);
+  const cap = cfg && cfg.cap != null ? cfg.cap : 1.5;
+  const x = (cmPerSec - offset) / ramp;
+  if (x <= 0) return base;
+  return base * (1 + (cap - 1) * (1 - Math.exp(-x * x)));
+}
+
+// RFC-4180 CSV serializer for reproducible A/B trial exports.
+function trialsToCsv(trials) {
+  const cols = [
+    'trial_id', 'arm', 'mode', 'seed', 'scenario', 'duration_s',
+    'on_target_pct', 'rms_err_deg', 'mean_err_deg', 'err_h_deg', 'err_v_deg',
+    'overshoot_count', 'overshoot_deg', 'acquire_s', 'first_acquire_s',
+    'frame_p50_ms', 'frame_p95_ms', 'frame_p99_ms', 'frame_samples',
+    'accel_curve', 'accel_dpi', 'accel_offset_cm_s', 'accel_ramp_cm_s', 'accel_cap',
+    'sens_scale', 'timestamp',
+  ];
+  const esc = v => {
+    if (v == null || (typeof v === 'number' && !Number.isFinite(v))) return '';
+    const s = String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const rows = [cols.join(',')];
+  for (const t of trials || []) {
+    const cfg = t.accel_config || {};
+    const ft = t.frame_time_ms || {};
+    const row = {
+      trial_id: t.id,
+      arm: t.arm || '',
+      mode: t.mode || '',
+      seed: t.seed != null ? t.seed : '',
+      scenario: t.scenario || '',
+      duration_s: t.duration_s != null ? t.duration_s.toFixed(3) : '',
+      on_target_pct: t.on_target != null ? (100 * t.on_target).toFixed(2) : '',
+      rms_err_deg: t.rms_err_deg != null ? t.rms_err_deg.toFixed(4) : '',
+      mean_err_deg: t.err_deg != null ? t.err_deg.toFixed(4) : '',
+      err_h_deg: t.err_h_deg != null ? t.err_h_deg.toFixed(4) : '',
+      err_v_deg: t.err_v_deg != null ? t.err_v_deg.toFixed(4) : '',
+      overshoot_count: t.overshoot_count != null ? t.overshoot_count : '',
+      overshoot_deg: t.overshoot_deg != null ? t.overshoot_deg.toFixed(4) : '',
+      acquire_s: t.acquire_s != null ? t.acquire_s.toFixed(4) : '',
+      first_acquire_s: t.first_acquire_s != null ? t.first_acquire_s.toFixed(4) : '',
+      frame_p50_ms: ft.p50 != null ? ft.p50.toFixed(3) : '',
+      frame_p95_ms: ft.p95 != null ? ft.p95.toFixed(3) : '',
+      frame_p99_ms: ft.p99 != null ? ft.p99.toFixed(3) : '',
+      frame_samples: ft.count != null ? ft.count : '',
+      accel_curve: cfg.curve || '',
+      accel_dpi: cfg.dpi != null ? cfg.dpi : '',
+      accel_offset_cm_s: cfg.offset_cm_s != null ? cfg.offset_cm_s : '',
+      accel_ramp_cm_s: cfg.ramp_cm_s != null ? cfg.ramp_cm_s : '',
+      accel_cap: cfg.cap != null ? cfg.cap : '',
+      sens_scale: t.sens_scale != null ? t.sens_scale : '',
+      timestamp: t.timestamp || '',
+    };
+    rows.push(cols.map(c => esc(row[c])).join(','));
+  }
+  return rows.join('\n') + '\n';
+}
+
+const API = {
+  rng, trackSpeed, trackSpeedParts, aimOffsets, aimOnTarget, makePath, makeMover, makeEnemy,
+  percentiles, classicCurveGain, trialsToCsv,
+};
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 else globalThis.TrackPath = API;
