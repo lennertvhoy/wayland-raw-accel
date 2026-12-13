@@ -3,31 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aim Curve Test — wayland-raw-accel 3D Benchmark</title>
-<meta name="description" content="Playable browser 3D Canvas aim-tracking benchmark for evaluating mouse sensitivity and raw acceleration curves from wayland-raw-accel.">
+<title>Aim Curve Test | wayland-raw-accel 3D Benchmark</title>
+<meta name="description" content="Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).">
 <link rel="canonical" href="https://lennertvhoy.github.io/wayland-raw-accel/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="wayland-raw-accel">
-<meta property="og:title" content="Aim Curve Test — wayland-raw-accel 3D Benchmark">
-<meta property="og:description" content="Playable browser 3D Canvas aim-tracking benchmark for evaluating mouse sensitivity and raw acceleration curves from wayland-raw-accel.">
+<meta property="og:title" content="Aim Curve Test | wayland-raw-accel 3D Benchmark">
+<meta property="og:description" content="Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).">
 <meta property="og:url" content="https://lennertvhoy.github.io/wayland-raw-accel/">
 <meta property="og:image" content="https://lennertvhoy.github.io/wayland-raw-accel/og-tracktest.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="wayland-raw-accel 3D aim benchmark and physical hand-speed acceleration curve">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Aim Curve Test — wayland-raw-accel 3D Benchmark">
-<meta name="twitter:description" content="Playable browser 3D Canvas aim-tracking benchmark for evaluating mouse sensitivity and raw acceleration curves from wayland-raw-accel.">
+<meta name="twitter:title" content="Aim Curve Test | wayland-raw-accel 3D Benchmark">
+<meta name="twitter:description" content="Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).">
 <meta name="twitter:image" content="https://lennertvhoy.github.io/wayland-raw-accel/og-tracktest.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "Aim Curve Test — wayland-raw-accel 3D Benchmark",
-  "description": "Playable browser 3D Canvas aim-tracking benchmark for evaluating mouse sensitivity and raw acceleration curves from wayland-raw-accel.",
+  "name": "Aim Curve Test | wayland-raw-accel 3D Benchmark",
+  "description": "Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).",
   "url": "https://lennertvhoy.github.io/wayland-raw-accel/",
   "applicationCategory": "GameApplication",
   "operatingSystem": "Any (Desktop browser with Pointer Lock)",
@@ -41,18 +41,12 @@
 }
 </script>
 <style>
-  :root { --bg: #11111b; --surface: #181825; --border: #313244; --fg: #cdd6f4; --dim: #bac2de; --accent: #eba0ac; --amber: #fab387; --grid: #1e1e2e; --target: #f38ba8; color-scheme: dark; }
+  :root { --bg: #11111b; --surface: #181825; --border: #313244; --fg: #cdd6f4; --dim: #bac2de; --accent: #eba0ac; --amber: #fab387; --teal: #94e2d5; --grid: #1e1e2e; --target: #f38ba8; color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, sans-serif; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; }
-  .topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; background: rgba(20, 20, 19, .92); border-bottom: 1px solid var(--border); backdrop-filter: blur(8px); font-size: 13px; }
-  .topbar-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
-  .topbar-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
-  .topbar-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
-  .topbar-nav a { color: var(--dim); text-decoration: none; transition: color .15s ease; }
-  .topbar-nav a:hover, .topbar-nav a:focus-visible { color: var(--accent); outline: none; }
-  #panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(17, 17, 27, .94); padding: 68px 16px 24px; overflow-y: auto; box-sizing: border-box; }
-  #panel > div { max-width: 580px; width: 100%; text-align: center; }
-  #panel h1 { font-size: 22px; margin: 0 0 8px; }
+  #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; background: rgba(17, 17, 27, .94); padding: 62px 16px 32px; overflow-y: auto; box-sizing: border-box; }
+  #panel > div { margin: auto 0; max-width: 660px; width: 100%; text-align: center; }
+  #panel h1 { font-size: 24px; margin: 0 0 8px; letter-spacing: -0.01em; }
   #panel h2 { font-size: 16px; margin: 14px 0 4px; color: var(--dim); font-weight: 500; }
   #panel p { color: var(--dim); margin: 6px 0; }
   #panel a { color: var(--amber); text-decoration: underline; text-underline-offset: 2px; }
@@ -65,17 +59,25 @@
   #panel th { color: var(--dim); font-weight: 500; }
   #panel td:first-child, #panel th:first-child { text-align: left; }
   #panel svg { vertical-align: middle; }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0 8px; }
+  .intro-lead { font-size: 14.5px; line-height: 1.5; color: var(--dim); margin: 0 auto 10px; max-width: 610px; }
+  .panel-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; }
+  .pill-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #1e1e2e; border: 1px solid var(--border); color: var(--fg) !important; text-decoration: none !important; font: 500 12.5px system-ui, sans-serif; cursor: pointer; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
+  .pill-link:hover, .pill-link:focus-visible { border-color: var(--accent); color: var(--accent) !important; background: rgba(235, 160, 172, .10); outline: none; }
+  .start-row { display: flex; flex-direction: column; align-items: center; gap: 5px; margin: 12px 0 10px; }
+  .start-btn { background: var(--accent); color: #11111b; border: 1px solid var(--accent); border-radius: 8px; padding: 11px 24px; font: 700 14.5px system-ui, sans-serif; cursor: pointer; letter-spacing: .01em; transition: filter .15s ease, transform .1s ease; }
+  .start-btn:hover, .start-btn:focus-visible { filter: brightness(1.08); outline: 2px solid var(--fg); outline-offset: 2px; }
+  .start-btn:active { transform: translateY(1px); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0 8px; }
   .controls button { background: #1e1e2e; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 12px; font: 13px system-ui, sans-serif; cursor: pointer; }
   .controls button:hover { border-color: var(--accent); color: var(--accent); }
   .controls button.active { background: rgba(235, 160, 172, .16); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .sens-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 12px; font-size: 13px; color: var(--dim); }
-  .sens-row input { width: 140px; accent-color: var(--accent); }
-  .math-readout { margin: 10px auto 12px; padding: 10px 14px; background: rgba(24, 24, 37, .9); border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; color: var(--dim); text-align: left; display: grid; gap: 4px; }
+  .sens-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 10px; font-size: 13px; color: var(--dim); }
+  .sens-row input { width: 150px; accent-color: var(--accent); }
+  .math-readout { margin: 10px auto 10px; padding: 10px 14px; background: rgba(24, 24, 37, .9); border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; color: var(--dim); text-align: left; display: grid; gap: 4px; }
   .math-readout code { color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .mobile-banner { margin: 10px auto 12px; padding: 10px 14px; background: rgba(235, 160, 172, .12); border: 1px solid rgba(235, 160, 172, .42); border-radius: 8px; color: var(--fg); font-size: 13px; text-align: left; line-height: 1.45; }
   .mobile-banner strong { color: var(--accent); }
-  .ab-panel { margin: 10px auto 12px; padding: 12px 14px; background: rgba(24, 24, 37, .94); border: 1px solid var(--border); border-radius: 8px; text-align: left; font-size: 12.5px; color: var(--dim); display: grid; gap: 9px; }
+  .ab-panel { margin: 10px auto 10px; padding: 12px 14px; background: rgba(24, 24, 37, .94); border: 1px solid var(--border); border-radius: 8px; text-align: left; font-size: 12.5px; color: var(--dim); display: grid; gap: 9px; }
   .ab-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .ab-title { color: var(--fg); font-weight: 600; font-size: 13px; }
   .ab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -87,15 +89,37 @@
   .ab-panel input[type="number"].tiny { width: 56px; }
   .ab-panel label { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); }
   .ab-panel code { color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  .curve-preview { background: #11111b; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px 7px; display: grid; gap: 5px; }
+  .curve-preview-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--dim); }
+  .curve-preview-head strong { color: var(--fg); font-weight: 600; }
+  .curve-legend { display: inline-flex; align-items: center; gap: 10px; }
+  .curve-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .curve-swatch { width: 12px; height: 2px; display: inline-block; }
+  .curve-preview svg { width: 100%; height: auto; display: block; }
+  .curve-caption { font-size: 11.5px; color: var(--dim); line-height: 1.4; }
   .ab-table { width: 100%; margin: 4px 0 0 !important; font-size: 12px !important; border-top: 1px solid var(--border); }
   .ab-table th, .ab-table td { padding: 4px 6px !important; }
   .ab-pill { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
   .ab-pill.arm-a { background: rgba(148, 226, 213, .16); color: #94e2d5; }
   .ab-pill.arm-b { background: rgba(255, 179, 71, .16); color: var(--accent); }
+  .how-it-works { margin: 14px auto 0; background: rgba(24, 24, 37, .94); border: 1px solid var(--border); border-radius: 8px; text-align: left; font-size: 13.5px; color: var(--dim); line-height: 1.55; }
+  .how-it-works summary { list-style: none; padding: 11px 14px; cursor: pointer; font-weight: 600; color: var(--fg); display: flex; align-items: center; justify-content: space-between; gap: 10px; user-select: none; }
+  .how-it-works summary::-webkit-details-marker { display: none; }
+  .how-it-works summary:hover { color: var(--accent); }
+  .how-caret { font-size: 11px; color: var(--dim); transition: transform .15s ease; }
+  .how-it-works[open] .how-caret { transform: rotate(180deg); color: var(--accent); }
+  .how-body { padding: 2px 14px 14px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+  .how-body h3 { margin: 10px 0 3px; font-size: 14px; color: var(--fg); font-weight: 600; }
+  .how-body p { margin: 0; color: var(--dim); }
+  .how-body ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; }
+  .how-body li strong { color: var(--fg); }
+  .how-body code { color: var(--fg); background: #11111b; padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .how-body pre { margin: 4px 0 0; padding: 9px 11px; background: #11111b; border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
+  .how-body pre code { background: none; padding: 0; }
+  .how-table { width: 100%; margin: 4px 0 0 !important; font-size: 12.5px !important; border-top: 1px solid var(--border); }
+  .how-table th, .how-table td { padding: 5px 7px !important; text-align: left !important; border-bottom: 1px solid rgba(49, 50, 68, .6); vertical-align: top; }
   @media (max-width: 560px) {
-    .topbar { padding: 8px 12px; font-size: 12px; }
-    .topbar-nav { gap: 10px; }
-    #panel { padding-top: 76px; }
+    #panel { padding-top: 64px; }
   }
 
 /* lvh-ecosystem-nav:start */
@@ -502,14 +526,14 @@
 @media print {
   .lvh-eco-bar, .lvh-eco-footer { display: none !important; }
 }
-.lvh-eco-bar.lvh-eco-fixed { position: fixed; top: 0; left: 0; right: 0; z-index: 40; width: 100%; }
-.lvh-eco-bar.lvh-eco-fixed .lvh-eco-inner { width: 100%; max-width: 1220px; }
 /* lvh-ecosystem-nav:end */
+.lvh-eco-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 40; width: 100%; }
+.lvh-eco-bar .lvh-eco-inner { width: 100%; max-width: 1220px; }
 </style>
 </head>
 <body>
 <!-- lvh-ecosystem-bar:start -->
-<nav id="topbar" class="lvh-eco-bar lvh-eco-fixed" aria-label="Site sections" data-lvh-nav-version="2026-12-13.1" data-lvh-active="labs">
+<nav class="lvh-eco-bar" aria-label="Site sections" data-lvh-nav-version="2026-12-13.2" data-lvh-active="labs">
   <div class="lvh-eco-inner">
     <div class="lvh-eco-left">
       <a class="lvh-eco-home" href="https://lennertvhoy.github.io/" aria-label="lennertvhoy.github.io Home">
@@ -517,16 +541,12 @@
         <span class="lvh-eco-home-full">lennertvhoy</span>
         <span class="lvh-eco-home-short">Home</span>
       </a>
-      <span class="lvh-eco-sep" aria-hidden="true">/</span><a class="lvh-eco-crumb" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page">Labs &amp; Demos</a>
+      <span class="lvh-eco-sep" aria-hidden="true">/</span><a class="lvh-eco-crumb" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page">Interactive Labs</a>
     </div>
     <ul class="lvh-eco-links">
       <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/Lenny_Guides/">Guides</a></li>
-      <li><a class="lvh-eco-link is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page">Labs &amp; Demos</a></li>
-      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/Lenny_Guides/book/">Book</a></li>
-      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/governing-ai-agents/">Monograph</a></li>
-      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/field-notes/">Field Notes</a></li>
-      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/StatePort-Site/">StatePort</a></li>
-      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/#catalog">Projects</a></li>
+      <li><a class="lvh-eco-link is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page">Interactive Labs</a></li>
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/#tools">Tools</a></li>
     </ul>
     <details class="lvh-eco-menu">
       <summary class="lvh-eco-trigger"><span>All sections</span><span class="lvh-eco-caret" aria-hidden="true">&#9662;</span></summary>
@@ -536,17 +556,13 @@
           <a class="lvh-eco-panel-home" href="https://lennertvhoy.github.io/">Directory Home -&gt;</a>
         </div>
         <div class="lvh-eco-grid">
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/Lenny_Guides/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Guides</span><span class="lvh-eco-meta">55+ EN · 18 NL</span></span><span class="lvh-eco-card-desc">Field manual, workflows, Linux &amp; diagnostics</span></a>
-          <a class="lvh-eco-card is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Labs &amp; Demos</span><span class="lvh-eco-here">Here</span></span><span class="lvh-eco-card-desc">5 simulators, pass explorer &amp; 3D benchmark</span></a>
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/Lenny_Guides/book/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Book</span><span class="lvh-eco-meta">22 Ch · 37m Audio</span></span><span class="lvh-eco-card-desc">The Last Light: 22 chapters, worksheets &amp; audio</span></a>
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/governing-ai-agents/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Monograph</span><span class="lvh-eco-meta">9 Ch · PDF · Audio</span></span><span class="lvh-eco-card-desc">Governing AI Agents: PDF, 12 tools &amp; audio</span></a>
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/field-notes/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Field Notes</span><span class="lvh-eco-meta">Deep-Dive Essays</span></span><span class="lvh-eco-card-desc">Standalone local-AI &amp; agent case studies</span></a>
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/StatePort-Site/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">StatePort</span><span class="lvh-eco-meta">37 Docs · Alpha</span></span><span class="lvh-eco-card-desc">Local-first AI runtime docs &amp; releases</span></a>
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/#catalog"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Projects</span><span class="lvh-eco-meta">18 Repos · Map</span></span><span class="lvh-eco-card-desc">18 blueprints, archives &amp; system map</span></a>
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/Lenny_Guides/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Guides</span><span class="lvh-eco-meta">EN &amp; NL</span></span><span class="lvh-eco-card-desc">AI agents, Linux, troubleshooting &amp; teaching</span></a>
+          <a class="lvh-eco-card is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Interactive Labs</span><span class="lvh-eco-here">Here</span></span><span class="lvh-eco-card-desc">4 browser-native engineering simulators</span></a>
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/#tools"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Tools</span><span class="lvh-eco-meta">Open Source</span></span><span class="lvh-eco-card-desc">Open-source templates, utilities &amp; StatePort</span></a>
         </div>
         <div class="lvh-eco-shortcuts">
           <span class="lvh-eco-shortcuts-label">Quick links:</span>
-          <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/Lenny_Guides/diagnostics/">Diagnose a Symptom</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/sumi-cosmos/">sumi-cosmos</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/wayland-raw-accel/">3D Aim Benchmark</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/#ecosystem">System Map</a> <a class="lvh-eco-shortcut" href="https://github.com/lennertvhoy">GitHub</a>
+          <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/governing-ai-agents/">Governing AI Agents</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/field-notes/tor-routed-agent/">Tor-Routed Agent</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/Lenny_Guides/diagnostics/">Diagnose a Problem</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/Lenny_Guides/nl/">Nederlands</a> <a class="lvh-eco-shortcut" href="https://github.com/lennertvhoy">GitHub</a>
         </div>
       </div>
     </details>
@@ -554,13 +570,76 @@
 </nav>
 <!-- lvh-ecosystem-bar:end -->
 <canvas id="c"></canvas>
-<div id="panel"><div><h1>Aim Curve Test</h1><p id="msg">Loading…</p></div></div>
+<div id="panel">
+  <div>
+    <h1>Aim Curve Test</h1>
+    <p class="intro-lead">Raw mouse acceleration scales cursor sensitivity with physical hand speed, keeping slow micro-adjustments steady while speeding up wide turns. This browser benchmark replays identical 20-second target paths so you can test flat 1:1 sensitivity (Run A) against a custom speed curve (Run B) with repeatable numbers.</p>
+    <div class="panel-links">
+      <a class="pill-link" href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">GitHub Repo (wayland-raw-accel)</a>
+      <button type="button" class="pill-link" id="openHowItWorks">How It Works (evdev &rarr; uinput)</button>
+    </div>
+    <div id="msg">Loading…</div>
+    <details class="how-it-works" id="howItWorks">
+      <summary>
+        <span>How Wayland Raw Mouse Acceleration Works (<code>evdev</code> &rarr; <code>uinput</code>)</span>
+        <span class="how-caret" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="how-body">
+        <div>
+          <h3>Why Wayland games ignore compositor mouse acceleration</h3>
+          <p>Wayland compositors apply pointer acceleration only to normal desktop cursor movement. Games that lock the mouse (using Wayland's <code>zwp_relative_pointer_v1</code> and <code>zwp_pointer_constraints_v1</code> protocols, or XWayland raw input) read unaccelerated relative deltas straight from <code>libinput</code>, bypassing desktop settings.</p>
+        </div>
+        <div>
+          <h3>Why a userspace <code>evdev</code> &rarr; <code>uinput</code> proxy beats kernel modules and the <code>input</code> group</h3>
+          <ul>
+            <li><strong>No out-of-tree kernel maintenance:</strong> Kernel HID drivers break across kernel updates and cannot see which window has focus. A small C daemon (<code>accel-proxy</code>) sits directly below <code>libinput</code>, reads raw events from <code>/dev/input/eventX</code>, scales them, and emits a virtual <code>/dev/uinput</code> clone that every Wayland and XWayland app receives automatically.</li>
+            <li><strong>Scoped <code>uaccess</code> permissions (never <code>input</code> group):</strong> Adding your user to the <code>input</code> group gives every process in your session read access to your keyboard. Instead, a targeted udev rule tags only your mouse pointer node (<code>ENV{ID_INPUT_MOUSE}=="1"</code>) and <code>/dev/uinput</code> with <code>TAG+="uaccess"</code>, leaving keyboard and composite wireless dongle endpoints untouched and granting access only to the active seat user.</li>
+            <li><strong>Window-aware switching and live reload:</strong> On Hyprland, <code>mode = auto</code> listens to the compositor's active-window event stream so acceleration activates only while a chosen game window is focused and stays flat 1:1 on the desktop. Sending <code>SIGUSR1</code> reloads curve settings without restarting.</li>
+          </ul>
+          <pre><code># /etc/udev/rules.d/72-wayland-raw-accel.rules (replace VVVV and MMMM with lsusb hex IDs)
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", ENV{ID_VENDOR_ID}=="VVVV", ENV{ID_MODEL_ID}=="MMMM", TAG+="uaccess"
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"</code></pre>
+        </div>
+        <div>
+          <h3>Physical hand speed, sub-count carry, and fail-safe recovery</h3>
+          <p>Raw counts depend on hardware DPI, so <code>accel-proxy</code> converts motion to physical hand speed in <code>cm/s</code> using your calibrated DPI and a time-weighted exponential moving average (<code>window_ms</code>). Fractional remainders (<code>rx</code>, <code>ry</code>) carry into the next frame so slow micro-adjustments never disappear into integer rounding.</p>
+          <p>Because the exclusive <code>EVIOCGRAB</code> lock and the virtual <code>/dev/uinput</code> device are bound to open file descriptors, stopping or crashing the daemon makes the Linux kernel release the grab immediately and hand your physical mouse back to <code>libinput</code> on the next frame. You never lose cursor control.</p>
+        </div>
+        <div>
+          <h3>Curve families in <code>wayland-raw-accel</code></h3>
+          <table class="how-table">
+            <thead><tr><th>Curve</th><th>Shape</th><th>Typical use</th></tr></thead>
+            <tbody>
+              <tr><td><code>classic</code></td><td>Flat <code>base</code> up to <code>offset_cm_s</code>, smooth rise (<code>1 - exp(-x^2)</code>), capped at <code>base * cap</code></td><td>1:1 slow tracking with faster wide turns (previewed live above)</td></tr>
+              <tr><td><code>sync</code></td><td>Pivots at <code>sync_cm_s</code> (<code>gain = base</code>), scaling via <code>motivity ^ tanh(...)</code></td><td>Smooth slowdown below and speedup around one anchor speed</td></tr>
+              <tr><td><code>table</code></td><td>Monotone cubic Hermite spline through <code>cm/s -&gt; gain</code> knots</td><td>Custom shapes or separate horizontal and vertical tuning</td></tr>
+            </tbody>
+          </table>
+          <pre><code>make build &amp;&amp; make test
+./accel-proxy --config ~/.config/finals-mouse-accel/config --check
+./accel-proxy --config ~/.config/finals-mouse-accel/config --print-curve --dpi 1600</code></pre>
+        </div>
+        <div>
+          <h3>How to read your A/B benchmark numbers</h3>
+          <ul>
+            <li><strong>RMS Err (&deg;):</strong> Root-mean-square angular distance from target center across the 20-second round. Lower is tighter tracking, and big misses weigh more heavily than small wobble.</li>
+            <li><strong>On Target (%):</strong> Share of the round your crosshair stayed inside the target radius or hitbox. Higher is better.</li>
+            <li><strong>Overshoots:</strong> Number of times your crosshair crossed past the target from one side to the other. Rising overshoots on Run B usually mean the cap is too high or the ramp is too steep.</li>
+            <li><strong>Acquire (s):</strong> Average time to bring the crosshair onto a new target or recover after drifting off.</li>
+            <li><strong>Frame p50 / p95 / p99 (ms):</strong> Render timing diagnostics so you can tell whether a bad round came from browser stutter instead of the curve.</li>
+          </ul>
+          <p>Run 3 to 5 alternating A/B pairs on the same seed before comparing averages, then export CSV or JSON to inspect every trial. Full C source, udev templates, and local blind-testing CLI live in the <a href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">wayland-raw-accel GitHub repository</a>.</p>
+        </div>
+      </div>
+    </details>
+  </div>
+</div>
 <script>window.TRACKTEST_STANDALONE = true;</script>
 <script src="./tracktest-path.js"></script>
 <script>
 'use strict';
-// Units: degrees. One mouse count turns DEG_PER_COUNT (THE FINALS yaw 0.001 x in-game sens 2), times the calibration scale that
-// undoes any desktop pointer scaling, so the counts the proxy emits turn the view exactly as in the game.
+// Units: degrees. One mouse count turns DEG_PER_COUNT (standard FPS yaw baseline), times the calibration scale that
+// undoes any desktop pointer scaling, so the counts the proxy emits turn the view consistently.
 const DEG_PER_COUNT = 0.002, VFOV = 81, TRIAL_S = 20;
 const STANDALONE_SCENARIOS = {
   close: { kind: 'track', label: 'Close Tracking', dist: 4.0, radius: 0.32, az_limit: 25, speed_deg_s: 96,
@@ -571,12 +650,12 @@ const STANDALONE_SCENARIOS = {
     jump_prob: 0, jump_height: 0, jump_s: .6, el_amp: 1.8, el_period: 5.5 },
   flick: { kind: 'flick', label: 'Flicks', dist: 6.0, radius: 0.34, min_angle: 14, max_angle: 42, el_limit: 12,
     hold_s: 1.6, settle_s: 0.18 },
-  recoil: { kind: 'recoil', label: 'Recoil Control', weapon: 'Lewis Gun', dist: 8.0, radius: 0.48, az_limit: 18,
+  recoil: { kind: 'recoil', label: 'Recoil Control', weapon: 'automatic rifle', dist: 8.0, radius: 0.48, az_limit: 18,
     speed_deg_s: 36, rev_min: 0.5, rev_max: 1.4, reverse_prob: .75, boost: 1.25, boost_s: .3, boost_prob: .05,
     jump_prob: 0, jump_height: 0, jump_s: .6, el_amp: 0, el_period: 4, ads: { zoom: 1.25 },
     recoil: { rpm: 600, kick_deg: 1.6, sway_deg: 0.35, mag: 47, reload_s: 3.0,
       pattern: [1.60, 1.31, 1.02, 0.73, 0.44, 0.15, -0.22, -0.58, -0.80, -0.73] } },
-  duel: { kind: 'recoil', label: 'Cashout Duel', weapon: 'Lewis Gun', duel: true, snaptap: true,
+  duel: { kind: 'recoil', label: 'Strafe Duel', weapon: 'automatic rifle', duel: true, snaptap: true,
     dist_min: 6.0, dist_max: 14.0, radius: 0.45, body: { half_w: 0.45, height: 1.8 }, az_limit: 26,
     speed_mps_min: 3.5, speed_mps_max: 5.5, rev_min: 0.25, rev_max: 0.85, reverse_prob: .78,
     boost: 1.35, boost_s: .35, boost_prob: .08, jump_prob: .1, jump_height: 1.0, jump_s: .55,
@@ -595,14 +674,24 @@ let standaloneKey = 'close', standaloneRound = 0, standaloneSens = 10;
 let abSeed = 421337, abArm = 'A', abAutoAlternate = true, unadjustedLock = false;
 let abAccelCfg = { curve: 'classic', base: 1.0, dpi: 1600, offset_cm_s: 25, ramp_cm_s: 35, cap: 1.5, window_ms: 5 };
 let abSpeedEma = 0, abLastMoveMs = 0, abLastGain = 1.0;
-const cv = document.getElementById('c'), g = cv.getContext('2d'), panel = document.getElementById('panel'), msg = document.getElementById('msg'), topbar = document.getElementById('topbar');
+const cv = document.getElementById('c'), g = cv.getContext('2d'), panel = document.getElementById('panel'), msg = document.getElementById('msg');
+const howItWorksEl = document.getElementById('howItWorks'), openHowBtn = document.getElementById('openHowItWorks');
+const getTopbar = () => document.getElementById('topbar') || document.querySelector('.lvh-eco-bar');
 let scale = 1, yaw = 0, pitch = 0, state = 'intro', trial = null, phase = null, calCounts = 0, stats = null, lastT = 0;
 let SCEN = DEFAULT_SCEN, ads = false, me = null, enemy = null, simT = 0, lastChanges = 0, changeT = -1;
 let traceH = [], traceV = [], traceT = 0, lastRound = null, sessionRounds = [], drawError = null;   // the live aim traces, the round that just ended, the rounds so far
 const num = (v, d = 1) => (v == null || Number.isNaN(v) ? '-' : v.toFixed(d));          // null-safe numbers for the readouts
 const KEYMAP = { KeyA: 'a', KeyD: 'd', KeyC: 'crouch', ControlLeft: 'crouch', Space: 'jump' };
 
-// ADS: zoom narrows the FOV; sensitivity scales with it (zoom sensitivity 1.0, FOV-matched; an estimate for THE FINALS).
+if (openHowBtn && howItWorksEl) {
+  openHowBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    howItWorksEl.open = true;
+    howItWorksEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+// ADS: zoom narrows the FOV; sensitivity scales with it (FOV-matched zoom sensitivity 1.0).
 function fovNow() {
   const z = ads && SCEN.ads ? SCEN.ads.zoom : 1;
   return 2 * Math.atan(Math.tan(VFOV / 2 * Math.PI / 180) / z) * 180 / Math.PI;
@@ -663,7 +752,7 @@ function draw() {
   }
   if (me && stats) {
     g.fillStyle = '#ffffff'; g.font = `${14 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'right';
-    g.fillText(`Hits taken ${enemy ? enemy.hits : 0}   ${me.snaptap ? 'SnapKey' : 'raw A/D'}${ads ? '   ADS' : ''}`, W - 20 * devicePixelRatio, 30 * devicePixelRatio);
+    g.fillText(`Hits taken ${enemy ? enemy.hits : 0}   ${me.snaptap ? 'SOCD priority' : 'raw A/D'}${ads ? '   ADS' : ''}`, W - 20 * devicePixelRatio, 30 * devicePixelRatio);
   }
   if (SCEN.kind === 'recoil' && stats) {
     g.fillStyle = '#ffffff'; g.font = `${14 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'left';
@@ -772,9 +861,8 @@ function drawTrace() {
   panel(traceV, halfH, y0 + 2 * d + ph + 2 * d, `up/down, on the body within ${halfH.toFixed(1)}°`, '#6fb3d2');
 }
 
-// The dodge cues: how fast he taps, how long a flick lasts and how varied the rhythm is, each against the band the model's
-// own grid says is best. They are cues on the RATE, never a beat: a metronome would make his rhythm regular, and the enemy
-// reads a regular rhythm better than an irregular one.
+// Strafe dodge cues: tap pace, reversal duration, and timing variation against target bands.
+// These guide cadence rather than enforcing a metronome, since an even rhythm is easier for an opponent to predict.
 function drawCues(m) {
   const d = devicePixelRatio, cues = SCEN.cues;
   if (!cues || !m) return;
@@ -819,8 +907,8 @@ async function post(path, body) {
   return r.json();
 }
 
-function show(html) { msg.innerHTML = html; panel.style.display = 'grid'; if (topbar) topbar.style.display = 'block'; }
-function hide() { panel.style.display = 'none'; if (topbar) topbar.style.display = 'none'; }
+function show(html) { msg.innerHTML = html; panel.style.display = 'flex'; const tb = getTopbar(); if (tb) tb.style.display = 'block'; }
+function hide() { panel.style.display = 'none'; const tb = getTopbar(); if (tb) tb.style.display = 'none'; }
 
 function isTouchOrNoPointerLock() {
   const noLock = typeof cv.requestPointerLock !== 'function';
@@ -834,27 +922,65 @@ async function lock() {
   catch (e) { unadjustedLock = false; await cv.requestPointerLock(); }
 }
 
+// Continuous-time exponential moving average of physical mouse speed (counts/ms -> cm/s).
+// Works identically across 60 Hz, 120 Hz, 144 Hz, and 1000 Hz event cadences by dividing by true clamped dt.
+function updateSpeedAndGain(dx, dy, rawDtMs) {
+  const dtr = Math.min(Math.max(rawDtMs, 0.5), 25);
+  const win = Math.max(1, abAccelCfg.window_ms || 5);
+  if (rawDtMs > 25) abSpeedEma *= Math.exp(-(rawDtMs - dtr) / win);
+  const alpha = 1 - Math.exp(-dtr / win);
+  const mag = Math.hypot(dx, dy);
+  const inst = mag / dtr;
+  abSpeedEma = abSpeedEma * (1 - alpha) + inst * alpha;
+  const cmPerS = abSpeedEma * 1000 * 2.54 / Math.max(100, abAccelCfg.dpi || 1600);
+  return TrackPath.classicCurveGain(cmPerS, abAccelCfg);
+}
+
 document.addEventListener('mousemove', e => {
   if (document.pointerLockElement !== cv) return;
   if (state === 'calibrating') { calCounts += Math.abs(e.movementX) + Math.abs(e.movementY); return; }
   if (state !== 'running') return;
-  let gain = 1.0;
+  const baseK = DEG_PER_COUNT * scale * sensNow();
   if (standalone && abArm === 'B') {
     const nowMs = performance.now();
-    const dtMs = abLastMoveMs ? Math.max(0.25, Math.min(50, nowMs - abLastMoveMs)) : 8;
+    const frameDtMs = abLastMoveMs ? Math.max(0.25, nowMs - abLastMoveMs) : 8;
     abLastMoveMs = nowMs;
-    const mag = Math.hypot(e.movementX, e.movementY);
-    const dtr = dtMs > 4 ? 1 : dtMs;
-    const win = Math.max(1, abAccelCfg.window_ms || 5);
-    abSpeedEma = abSpeedEma * Math.exp(-dtMs / win) + (mag / dtr) * (1 - Math.exp(-dtr / win));
-    const cmPerS = abSpeedEma * 1000 * 2.54 / Math.max(100, abAccelCfg.dpi || 1600);
-    gain = TrackPath.classicCurveGain(cmPerS, abAccelCfg);
+    const rawCoalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+    const useCoalesced = rawCoalesced && rawCoalesced.length > 1 &&
+      rawCoalesced.some(c => (c.movementX || 0) !== 0 || (c.movementY || 0) !== 0);
+    if (useCoalesced) {
+      const n = rawCoalesced.length;
+      const t0 = rawCoalesced[0].timeStamp, tN = rawCoalesced[n - 1].timeStamp;
+      const span = tN - t0;
+      const hasValidTs = Number.isFinite(span) && span > 0.25 && span <= frameDtMs * 1.5;
+      let prevTs = t0 - (hasValidTs ? Math.max(0.25, frameDtMs - span) : frameDtMs / n);
+      let gain = 1.0;
+      for (let i = 0; i < n; i++) {
+        const c = rawCoalesced[i];
+        const dx = c.movementX || 0, dy = c.movementY || 0;
+        const subDt = hasValidTs ? Math.max(0.25, c.timeStamp - prevTs) : (frameDtMs / n);
+        prevTs = hasValidTs ? c.timeStamp : prevTs + subDt;
+        gain = updateSpeedAndGain(dx, dy, subDt);
+        const k = baseK * gain;
+        if (SCEN.kind === 'recoil' && stats) stats.hand_down += Math.max(0, dy) * k;
+        yaw += dx * k;
+        pitch = Math.max(-89, Math.min(89, pitch - dy * k));
+      }
+      abLastGain = gain;
+      return;
+    }
+    const gain = updateSpeedAndGain(e.movementX, e.movementY, frameDtMs);
+    abLastGain = gain;
+    const k = baseK * gain;
+    if (SCEN.kind === 'recoil' && stats) stats.hand_down += Math.max(0, e.movementY) * k;
+    yaw += e.movementX * k;
+    pitch = Math.max(-89, Math.min(89, pitch - e.movementY * k));
+    return;
   }
-  abLastGain = gain;
-  const k = DEG_PER_COUNT * scale * sensNow() * gain;
-  if (SCEN.kind === 'recoil' && stats) stats.hand_down += Math.max(0, e.movementY) * k;
-  yaw += e.movementX * k;
-  pitch = Math.max(-89, Math.min(89, pitch - e.movementY * k));
+  abLastGain = 1.0;
+  if (SCEN.kind === 'recoil' && stats) stats.hand_down += Math.max(0, e.movementY) * baseK;
+  yaw += e.movementX * baseK;
+  pitch = Math.max(-89, Math.min(89, pitch - e.movementY * baseK));
 });
 
 function newStats(sc) {
@@ -963,15 +1089,12 @@ function startTrial(res) {
   let how = 'Keep the dot on the target';
   if (SCEN.kind === 'long') how = 'Keep the dot on the distant, slowly strafing target';
   if (SCEN.kind === 'flick') how = 'Flick to each new target and settle on it';
-  if (SCEN.kind === 'recoil') how = `Fire the ${SCEN.weapon} in bursts: hold left mouse to fire, release to stop. During RELOADING, lift the mouse and put it back high on the pad - the view stays put - then reacquire. Keep the dot on the target`;
-  if (SCEN.duel) how = `<b>Duel:</b> the target shoots back. Move with <b>A/D</b> (C or Ctrl crouch, Space jump), right mouse = ADS, fire the ${SCEN.weapon} with left mouse. Dodge and keep the dot on the <b>body</b>. This round: <b>${SCEN.snaptap ? 'SnapKey' : 'raw A/D'}</b>` +
+  if (SCEN.kind === 'recoil') how = `Fire the ${SCEN.weapon} in controlled bursts: hold left mouse to fire and pull down to counter vertical climb. During RELOADING, lift and recenter the mouse while the view holds steady, then reacquire the target`;
+  if (SCEN.duel) how = `<b>Strafe Duel:</b> the target returns fire while strafing. Move with <b>A/D</b> (C or Ctrl to crouch, Space to jump), hold right mouse to ADS, and fire the ${SCEN.weapon} with left mouse. Keep the crosshair on the <b>body</b> while dodging. Movement input: <b>${SCEN.snaptap ? 'SOCD last-input priority' : 'raw A/D'}</b>` +
     (SCEN.snaptap
-      ? `<br><span class="small">your SnapKey: hold A and press D and you go <b>right</b>, hold A alone and you go <b>left</b>. The game never sees two keys, so two keys down can never stop you - the orange crosshair only means you let go of both &middot; the ring marks each direction change</span>`
-      : `<br><span class="small">raw A/D: two keys down means <b>stopped</b> (this is what happens without the SnapKey; you cannot be in this state in the game)</span>`) +
-    `<br><span class="small">strafing exactly as you do in the game: <b>hold A, tap D</b>. The tap is the whole point - 120 ms of D is a real flick, longer than that and you are not dodging, you are parking</span>` +
-    `<br><span class="small">the <b>pace</b>, <b>flick</b> and <b>rhythm</b> meters on the left are the model's answer for this chain: aim for <b>1.8-2.4 taps/s</b> (a tap every 0.45-0.55 s), a <b>150-250 ms</b> flick, and <b>varied</b> timing - a steady rhythm is the easiest thing there is to read</span>` +
-    `<br><span class="small">watch <b>drift</b> and <b>outside a 12 m room</b> in the readout: a one-way drift is fine in an open arena, but in a small room it walks you into a corner</span>` +
-    `<br><span class="small">orange screen = the enemy hit you</span>`;
+      ? `<br><span class="small">Last-input priority: pressing the opposite strafe key while holding the first switches direction immediately without stopping. An orange crosshair means neither strafe key is held, and the ring marks each direction change.</span>`
+      : `<br><span class="small">Raw A/D: holding both A and D at the same time stops sideways movement until one key is released.</span>`) +
+    `<br><span class="small">Use the <b>pace</b>, <b>flick</b>, and <b>rhythm</b> meters on the left to vary strafe reversals instead of falling into a predictable beat. Watch <b>drift</b> to stay within a typical room width, and note that an orange screen flash marks an incoming hit.</span>`;
   show(`${label}: ${how} for ${TRIAL_S} s. <b>Click</b> to start.${roundSummary()}`);
   state = 'ready';
 }
@@ -1158,7 +1281,7 @@ async function showProgress() {
   const physicalKeys = last && last.key_accounting !== 'game-visible';   // older sessions stored the hands, not the game
   const s = last ? last.summary : {};
   const on = s.duel_snapkey, off = s.duel_raw;
-  const snap = on && off ? `<p>Enemy hit you <b>${(100 * on.hit_on_me).toFixed(0)}%</b> with the SnapKey, <b>${(100 * off.hit_on_me).toFixed(0)}%</b> with raw A/D (a state you cannot be in in the game).</p>` : '';
+  const snap = on && off ? `<p>Enemy hit rate was <b>${(100 * on.hit_on_me).toFixed(0)}%</b> with SOCD last-input priority and <b>${(100 * off.hit_on_me).toFixed(0)}%</b> with raw A/D.</p>` : '';
   let rounds = '';
   if (last) {
     rounds = '<table><tr><th>round</th><th>what</th><th>aim</th><th>target</th><th>hits on you</th><th>notes</th></tr>' +
@@ -1166,7 +1289,7 @@ async function showProgress() {
         const tgt = r.dist != null ? `${num(r.dist)} m${r.tgt_speed ? ` / ${num(r.tgt_speed)} m/s` : ''}` : '-';
         const pct = v => (v == null ? '-' : `${(100 * v).toFixed(0)}%`);
         return r.scenario === 'duel'
-          ? `<tr><td>${i + 1}</td><td>duel${r.level != null ? ` L${num(r.level)}` : ''}, ${r.snaptap ? 'SnapKey' : 'raw A/D'}</td><td>${(100 * r.on_target).toFixed(1)}%<br><span class="small">${r.err_h_deg != null ? `h ${num(r.err_h_deg)}° v ${num(r.err_v_deg)}°` : ''}</span></td><td>${tgt}</td><td>${pct(r.hit_on_me)}</td><td>${num(r.changes_per_s)} changes/s, ${pct(r.still_frac)} under 0.6 m/s<br><span class="small">${r.tap_rate != null ? `pace ${num(r.tap_rate, 2)} taps/s, flick ${num(r.tap_press_ms, 0)} ms, rhythm ${num(r.rhythm_cv, 2)} · ` : ''}${r.drift_m != null ? `drift ${num(r.drift_m)} m, ${pct(r.out_frac)} outside a 12 m room · ` : ''}${r.key_one_frac != null ? `${physicalKeys ? 'hands' : 'game'}: ${pct(r.key_one_frac)} one${physicalKeys ? '' : `, ${pct(r.key_both_frac)} both`}, ${pct(r.key_none_frac)} none` : '-'}${r.key_a_frac != null ? `, A ${pct(r.key_a_frac)} D ${pct(r.key_d_frac)}, ${pct(r.phys_both_frac)} overlap` : ''}</span></td></tr>`
+          ? `<tr><td>${i + 1}</td><td>duel${r.level != null ? ` L${num(r.level)}` : ''}, ${r.snaptap ? 'SOCD priority' : 'raw A/D'}</td><td>${(100 * r.on_target).toFixed(1)}%<br><span class="small">${r.err_h_deg != null ? `h ${num(r.err_h_deg)}° v ${num(r.err_v_deg)}°` : ''}</span></td><td>${tgt}</td><td>${pct(r.hit_on_me)}</td><td>${num(r.changes_per_s)} changes/s, ${pct(r.still_frac)} under 0.6 m/s<br><span class="small">${r.tap_rate != null ? `pace ${num(r.tap_rate, 2)} taps/s, flick ${num(r.tap_press_ms, 0)} ms, rhythm ${num(r.rhythm_cv, 2)} · ` : ''}${r.drift_m != null ? `drift ${num(r.drift_m)} m, ${pct(r.out_frac)} outside a 12 m room · ` : ''}${r.key_one_frac != null ? `${physicalKeys ? 'hands' : 'game'}: ${pct(r.key_one_frac)} one${physicalKeys ? '' : `, ${pct(r.key_both_frac)} both`}, ${pct(r.key_none_frac)} none` : '-'}${r.key_a_frac != null ? `, A ${pct(r.key_a_frac)} D ${pct(r.key_d_frac)}, ${pct(r.phys_both_frac)} overlap` : ''}</span></td></tr>`
           : `<tr><td>${i + 1}</td><td>flick</td><td>${(100 * r.on_target).toFixed(1)}%*</td><td>${tgt}</td><td>-</td><td>${num(r.acquire_s, 2)} s to hit, ${num(r.overshoot_deg)}° over, ${r.flick_hits ?? '-'}/${r.flick_targets ?? '-'}</td></tr>`;
       }).join('') + '</table>' +
       '<p class="small">* the flick aim counts the whole round, including the flight to the next target; the hits are the real number.</p>';
@@ -1232,6 +1355,76 @@ function exportTrialsCsv() {
   downloadBlob(`wayland-raw-accel-ab-seed-${seed}.csv`, TrackPath.trialsToCsv(sessionRounds), 'text/csv;charset=utf-8');
 }
 
+function curvePreviewHtml() {
+  const dpi = Math.max(100, abAccelCfg.dpi || 1600);
+  const offset = Math.max(0, abAccelCfg.offset_cm_s || 0);
+  const ramp = Math.max(1, abAccelCfg.ramp_cm_s || 35);
+  const cap = Math.max(1.0, abAccelCfg.cap || 1.5);
+  const maxSpeed = Math.max(120, Math.ceil((offset + ramp * 2.1) / 20) * 20);
+  const yMin = 0.85;
+  const yMax = Math.max(1.75, Math.ceil((cap + 0.15) * 4) / 4);
+  const W = 500, H = 132;
+  const padL = 42, padR = 14, padT = 14, padB = 26;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const sx = v => padL + (v / maxSpeed) * plotW;
+  const sy = gVal => padT + (1 - (gVal - yMin) / (yMax - yMin)) * plotH;
+
+  const steps = 64;
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const v = (i / steps) * maxSpeed;
+    const gain = TrackPath.classicCurveGain(v, abAccelCfg);
+    pts.push(`${sx(v).toFixed(1)},${sy(gain).toFixed(1)}`);
+  }
+  const baseY = sy(1.0);
+  const capY = sy(cap);
+  const offX = sx(Math.min(offset, maxSpeed));
+  const areaPts = `${padL.toFixed(1)},${baseY.toFixed(1)} ${pts.join(' ')} ${(padL + plotW).toFixed(1)},${baseY.toFixed(1)}`;
+
+  const xTicks = [0, Math.round(maxSpeed * 0.25), Math.round(maxSpeed * 0.5), Math.round(maxSpeed * 0.75), maxSpeed];
+  const xTickSvg = xTicks.map(v => {
+    const x = sx(v).toFixed(1);
+    return `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="#262738" stroke-width="1"/>` +
+           `<text x="${x}" y="${H - 7}" fill="#9399b2" font-size="10" text-anchor="middle">${v}</text>`;
+  }).join('');
+
+  const yMid = Number(((1.0 + yMax) / 2).toFixed(2));
+  const yTicks = [1.0, yMid, Number(yMax.toFixed(2))];
+  const yTickSvg = yTicks.map(v => {
+    const y = sy(v).toFixed(1);
+    return `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#262738" stroke-width="1"/>` +
+           `<text x="${padL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" fill="#9399b2" font-size="10" text-anchor="end">${v.toFixed(2)}x</text>`;
+  }).join('');
+
+  const offsetCountsMs = offset * dpi / (1000 * 2.54);
+  const probeSpeed = Math.min(maxSpeed, Math.max(40, Math.round(offset + ramp)));
+  const probeGain = TrackPath.classicCurveGain(probeSpeed, abAccelCfg);
+  const degPerCount = DEG_PER_COUNT * standaloneSens;
+  const cm360Base = (360 / degPerCount) / dpi * 2.54;
+  const cm360Cap = cm360Base / cap;
+
+  return `<div class="curve-preview" id="curvePreview">` +
+    `<div class="curve-preview-head">` +
+    `<strong>Live Gain Curve (Hand Speed in cm/s &rarr; Multiplier)</strong>` +
+    `<span class="curve-legend">` +
+    `<span><i class="curve-swatch" style="background:#94e2d5"></i>Run A 1.00x</span>` +
+    `<span><i class="curve-swatch" style="background:#eba0ac"></i>Run B Accel</span>` +
+    `</span></div>` +
+    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Live gain curve preview for Run B acceleration versus flat 1:1 baseline">` +
+    `${xTickSvg}${yTickSvg}` +
+    `<line x1="${padL}" y1="${baseY.toFixed(1)}" x2="${padL + plotW}" y2="${baseY.toFixed(1)}" stroke="#94e2d5" stroke-width="1.3" stroke-dasharray="4 4"/>` +
+    (cap > 1.005 ? `<line x1="${padL}" y1="${capY.toFixed(1)}" x2="${padL + plotW}" y2="${capY.toFixed(1)}" stroke="#fab387" stroke-width="1" stroke-dasharray="3 4" opacity="0.75"/>` +
+      `<text x="${padL + plotW - 3}" y="${Math.max(padT + 9, capY - 3).toFixed(1)}" fill="#fab387" font-size="10" text-anchor="end">cap ${cap.toFixed(2)}x</text>` : '') +
+    (offset > 0 ? `<line x1="${offX.toFixed(1)}" y1="${padT}" x2="${offX.toFixed(1)}" y2="${padT + plotH}" stroke="#bac2de" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"/>` +
+      `<text x="${Math.min(padL + plotW - 44, offX + 4).toFixed(1)}" y="${padT + 10}" fill="#bac2de" font-size="10">offset ${offset}</text>` : '') +
+    `<polygon points="${areaPts}" fill="rgba(235, 160, 172, 0.14)"/>` +
+    `<polyline fill="none" stroke="#eba0ac" stroke-width="2.3" stroke-linejoin="round" points="${pts.join(' ')}"/>` +
+    `<text x="${padL + plotW}" y="${H - 7}" fill="#9399b2" font-size="9.5" text-anchor="end">cm/s</text>` +
+    `</svg>` +
+    `<div class="curve-caption">At <code>${dpi} DPI</code>: offset <code>${offset} cm/s</code> = <code>${offsetCountsMs.toFixed(1)} counts/ms</code> &middot; at <code>${probeSpeed} cm/s</code> gain = <code>${probeGain.toFixed(2)}x</code> &middot; <code>${cm360Base.toFixed(1)}</code> to <code>${cm360Cap.toFixed(1)} cm/360&deg;</code></div>` +
+    `</div>`;
+}
+
 function abPanelHtml() {
   const summary = buildAbSummary();
   const hasRounds = sessionRounds.length > 0;
@@ -1251,7 +1444,7 @@ function abPanelHtml() {
       `</tbody></table>`;
   }
   return `<div class="ab-panel" id="abPanel">` +
-    `<div class="ab-header"><span class="ab-title">Seeded A/B Trial Mode (Mulberry32)</span>` +
+    `<div class="ab-header"><span class="ab-title">Seeded A/B Trial Mode (Deterministic Paths)</span>` +
     `<span>Recorded: <code>${sessionRounds.length}</code> trial${sessionRounds.length === 1 ? '' : 's'}</span></div>` +
     `<div class="ab-row">` +
     `<button type="button" id="armA" class="${abArm === 'A' ? 'active' : ''}">Run A · Baseline (1:1)</button>` +
@@ -1263,13 +1456,15 @@ function abPanelHtml() {
     `<button type="button" id="newSeed">Randomize Seed</button>` +
     `<label for="cfgDpi">DPI: <input id="cfgDpi" class="tiny" type="number" min="100" max="32000" step="100" value="${abAccelCfg.dpi}"></label>` +
     `<label for="cfgOffset">Offset: <input id="cfgOffset" class="tiny" type="number" min="0" max="200" step="1" value="${abAccelCfg.offset_cm_s}"> cm/s</label>` +
+    `<label for="cfgRamp" title="Acceleration width: smaller values accelerate faster after the offset">Accel ramp: <input id="cfgRamp" class="tiny" type="number" min="5" max="200" step="1" value="${abAccelCfg.ramp_cm_s}"> cm/s</label>` +
     `<label for="cfgCap">Cap: <input id="cfgCap" class="tiny" type="number" min="1" max="4" step="0.05" value="${abAccelCfg.cap}">x</label>` +
     `</div>` +
+    curvePreviewHtml() +
     `<div class="ab-row">` +
     `<button type="button" id="exportJson">Export Trial JSON</button>` +
     `<button type="button" id="exportCsv" ${hasRounds ? '' : 'disabled'}>Export Trial CSV</button>` +
     `<button type="button" id="resetTrials" ${hasRounds ? '' : 'disabled'}>Clear Trials</button>` +
-    `<span>Same seed replays identical target path for A vs B.</span>` +
+    `<span>Same seed replays identical target motion for A vs B.</span>` +
     `</div>` +
     tableHtml +
     `</div>`;
@@ -1292,29 +1487,45 @@ function scenarioMathHtml(key, sens) {
     `</div>`;
 }
 
+function refreshLivePreview() {
+  const prev = msg.querySelector('#curvePreview');
+  if (prev) prev.outerHTML = curvePreviewHtml();
+  const readout = msg.querySelector('#mathReadout');
+  if (readout) readout.outerHTML = scenarioMathHtml(standaloneKey, standaloneSens);
+}
+
 function renderStandaloneIntro() {
   const touchOnly = isTouchOrNoPointerLock();
   const btns = Object.entries(STANDALONE_SCENARIOS).map(([k, s]) =>
     `<button type="button" data-scen="${k}" class="${k === standaloneKey ? 'active' : ''}">${s.label}</button>`
   ).join('');
   const mobileNotice = touchOnly
-    ? `<div class="mobile-banner"><strong>Desktop mouse required for live rounds:</strong> Browser Pointer Lock needs a desktop mouse and keyboard (<code>Esc</code> releases the cursor). You can still inspect the scenarios and sensitivity math below, or read the <a href="https://lennertvhoy.github.io/Lenny_Guides/linux/wayland-raw-accel-and-input/">Field Guide</a> and <a href="https://github.com/lennertvhoy/wayland-raw-accel">source repo</a>.</div>`
+    ? `<div class="mobile-banner"><strong>Desktop mouse required for live rounds:</strong> Browser Pointer Lock needs a desktop mouse and keyboard (<code>Esc</code> releases the cursor). You can still tune the gain curve below, read the <a href="#howItWorks" id="mobileGuideLink">architecture guide</a>, or inspect the <a href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">GitHub repository</a>.</div>`
     : '';
+  const armTag = abArm === 'B' ? 'Run B · Accel' : 'Run A · Baseline';
   const startPrompt = touchOnly
     ? `<p class="small">Open this page on a desktop browser with a mouse to run live 20 s Pointer Lock rounds.</p>`
-    : `<p><b>Click anywhere outside the controls to start ${abArm === 'B' ? 'Run B (Accel)' : 'Run A (Baseline)'} on seed ${(abSeed >>> 0) || 1}</b> (Esc releases the mouse).</p>`;
+    : `<div class="start-row"><button type="button" id="startRoundBtn" class="start-btn">Start 20s Round (${armTag})</button>` +
+      `<span class="small">Seed ${(abSeed >>> 0) || 1} &middot; Press Esc anytime to release the cursor, or click outside the controls to start.</span></div>`;
   show(
-    'Standalone 3D aim-tracking benchmark (pointer lock, 20 s rounds, live horizontal/vertical error traces).' +
     mobileNotice +
     `<div class="controls">${btns}</div>` +
-    `<div class="sens-row"><label for="sens">Mouse sensitivity:</label>` +
+    `<div class="sens-row"><label for="sens">Base sensitivity:</label>` +
     `<input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}">` +
     `<span id="sensVal">${standaloneSens.toFixed(1)}</span></div>` +
+    startPrompt +
     abPanelHtml() +
     scenarioMathHtml(standaloneKey, standaloneSens) +
-    startPrompt + `${roundSummary()}`
+    `${roundSummary()}`
   );
   const stop = e => e.stopPropagation();
+  const mobileGuideLink = msg.querySelector('#mobileGuideLink');
+  if (mobileGuideLink && howItWorksEl) {
+    mobileGuideLink.addEventListener('click', e => {
+      e.stopPropagation();
+      howItWorksEl.open = true;
+    });
+  }
   msg.querySelectorAll('button[data-scen]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1322,6 +1533,13 @@ function renderStandaloneIntro() {
       renderStandaloneIntro();
     });
   });
+  const startBtn = msg.querySelector('#startRoundBtn');
+  if (startBtn) {
+    startBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      launchRound();
+    });
+  }
   const slider = msg.querySelector('#sens');
   if (slider) {
     slider.addEventListener('click', stop);
@@ -1332,8 +1550,7 @@ function renderStandaloneIntro() {
       scale = standaloneSens;
       const lbl = msg.querySelector('#sensVal');
       if (lbl) lbl.textContent = standaloneSens.toFixed(1);
-      const readout = msg.querySelector('#mathReadout');
-      if (readout) readout.outerHTML = scenarioMathHtml(standaloneKey, standaloneSens);
+      refreshLivePreview();
     });
   }
   const bindBtn = (id, fn) => {
@@ -1355,24 +1572,38 @@ function renderStandaloneIntro() {
     autoAltEl.addEventListener('click', stop);
     autoAltEl.addEventListener('change', e => { e.stopPropagation(); abAutoAlternate = autoAltEl.checked; });
   }
-  const bindNum = (id, onVal) => {
+  const bindNum = (id, onVal, rerenderAll) => {
     const el = msg.querySelector(id);
     if (!el) return;
     el.addEventListener('click', stop);
     el.addEventListener('mousedown', stop);
+    el.addEventListener('input', e => {
+      e.stopPropagation();
+      if (el.value.trim() === '') return;
+      const v = Number(el.value);
+      if (Number.isFinite(v)) {
+        onVal(v);
+        if (!rerenderAll) refreshLivePreview();
+      }
+    });
     el.addEventListener('change', e => {
       e.stopPropagation();
       const v = Number(el.value);
-      if (Number.isFinite(v)) { onVal(v); renderStandaloneIntro(); }
+      if (Number.isFinite(v)) {
+        onVal(v);
+        if (rerenderAll) renderStandaloneIntro();
+        else refreshLivePreview();
+      }
     });
   };
-  bindNum('#seedInput', v => { abSeed = (Math.max(1, Math.floor(v)) >>> 0) || 1; });
-  bindNum('#cfgDpi', v => { abAccelCfg.dpi = Math.max(100, Math.min(32000, v)); });
-  bindNum('#cfgOffset', v => { abAccelCfg.offset_cm_s = Math.max(0, Math.min(200, v)); });
-  bindNum('#cfgCap', v => { abAccelCfg.cap = Math.max(1.0, Math.min(4.0, v)); });
+  bindNum('#seedInput', v => { abSeed = (Math.max(1, Math.floor(v)) >>> 0) || 1; }, true);
+  bindNum('#cfgDpi', v => { abAccelCfg.dpi = Math.max(100, Math.min(32000, v)); }, false);
+  bindNum('#cfgOffset', v => { abAccelCfg.offset_cm_s = Math.max(0, Math.min(200, v)); }, false);
+  bindNum('#cfgRamp', v => { abAccelCfg.ramp_cm_s = Math.max(5, Math.min(200, v)); }, false);
+  bindNum('#cfgCap', v => { abAccelCfg.cap = Math.max(1.0, Math.min(4.0, v)); }, false);
 }
 
-cv.addEventListener('click', async () => {
+async function launchRound() {
   if (isTouchOrNoPointerLock()) return;
   if (document.pointerLockElement !== cv) await lock();
   if (standalone) {
@@ -1384,10 +1615,12 @@ cv.addEventListener('click', async () => {
     try { await calibrate(); await nextTrial(); }
     catch (_err) { standalone = true; document.exitPointerLock(); state = 'intro'; renderStandaloneIntro(); }
   } else if (state === 'ready') { state = 'starting'; await post('/go'); hide(); state = 'running'; }
-});
+}
+
+cv.addEventListener('click', launchRound);
 panel.addEventListener('click', e => {
-  if (e.target.closest('button, input, select, label, a, nav, .mobile-banner, .math-readout, .ab-panel')) return;
-  cv.click();
+  if (e.target.closest('button, input, select, label, a, nav, details, summary, .mobile-banner, .math-readout, .ab-panel, .how-it-works, .panel-links, .intro-lead')) return;
+  launchRound();
 });
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement !== cv && state === 'running') {
