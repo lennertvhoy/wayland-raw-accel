@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-viodq9xNAKqeSsIThelel5U35rGirKmH/6f0V7Aikck='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-6xs6pcf83LOdftvhBIFd1ExsUmsnr77LgPHd5U/1e9o='; default-src ; media-src 'self''self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aim Curve Test | wayland-raw-accel 3D Benchmark</title>
 <meta name="description" content="Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).">
@@ -121,6 +121,27 @@
   .how-body pre code { background: none; padding: 0; }
   .how-table { width: 100%; margin: 4px 0 0 !important; font-size: 12.5px !important; border-top: 1px solid var(--border); }
   .how-table th, .how-table td { padding: 5px 7px !important; text-align: left !important; border-bottom: 1px solid rgba(49, 50, 68, .6); vertical-align: top; }
+  .audio-guide { margin: 14px auto 0; padding: 13px 14px; background: rgba(24, 24, 37, .95); border: 1px solid var(--border); border-radius: 8px; text-align: left; font-size: 13px; color: var(--dim); display: grid; gap: 10px; }
+  .audio-guide-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .audio-guide-title { color: var(--fg); font-weight: 600; font-size: 13.5px; display: inline-flex; align-items: center; gap: 7px; }
+  .audio-guide-badge { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 7px; border-radius: 999px; background: rgba(235, 160, 172, .14); color: var(--accent); border: 1px solid rgba(235, 160, 172, .35); }
+  .audio-guide-meta { font-size: 12px; color: var(--dim); }
+  .audio-guide audio { width: 100%; height: 36px; border-radius: 6px; color-scheme: dark; }
+  .audio-controls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .audio-btn { background: #1e1e2e; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font: 500 12px system-ui, sans-serif; cursor: pointer; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
+  .audio-btn:hover, .audio-btn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  .audio-chapters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .audio-ch-btn { background: #11111b; color: var(--dim); border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; font: 500 12px system-ui, sans-serif; cursor: pointer; text-align: left; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
+  .audio-ch-btn:hover, .audio-ch-btn:focus-visible { border-color: var(--accent); color: var(--fg); outline: none; }
+  .audio-ch-btn.active { background: rgba(235, 160, 172, .16); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .audio-ch-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--teal); margin-right: 5px; }
+  .audio-transcript { border-top: 1px solid var(--border); padding-top: 8px; }
+  .audio-transcript summary { list-style: none; cursor: pointer; font-weight: 600; font-size: 12.5px; color: var(--fg); display: flex; align-items: center; justify-content: space-between; user-select: none; }
+  .audio-transcript summary::-webkit-details-marker { display: none; }
+  .audio-transcript summary:hover { color: var(--accent); }
+  .audio-transcript-body { margin-top: 8px; display: grid; gap: 8px; font-size: 12.5px; line-height: 1.55; color: var(--dim); }
+  .audio-transcript-body h4 { margin: 4px 0 2px; font-size: 12.5px; color: var(--fg); }
+  .audio-transcript-body p { margin: 0; }
   @media (max-width: 560px) {
     #panel { padding-top: 64px; }
   }
@@ -586,6 +607,45 @@
       <button type="button" class="pill-link" id="openHowItWorks">How It Works (evdev &rarr; uinput)</button>
     </div>
     <div id="msg">Loading…</div>
+    <section class="audio-guide" id="audio-guide" aria-label="Spoken audio explainer">
+      <div class="audio-guide-head">
+        <span class="audio-guide-title">Audio Explainer <span class="audio-guide-badge">3:02 &middot; 3 chapters</span></span>
+        <span class="audio-guide-meta" id="audioResumeNote">Spoken overview &middot; English</span>
+      </div>
+      <audio id="audioGuideEl" controls preload="none" src="assets/wayland-raw-accel-audio.mp3">
+        Your browser does not support HTML audio playback.
+      </audio>
+      <div class="audio-controls-row">
+        <button type="button" class="audio-btn" id="audioBack15">-15s</button>
+        <button type="button" class="audio-btn" id="audioFwd30">+30s</button>
+        <button type="button" class="audio-btn" id="audioSpeedBtn" aria-label="Playback speed">Speed: 1x</button>
+      </div>
+      <div class="audio-chapters" role="group" aria-label="Audio chapters">
+        <button type="button" class="audio-ch-btn active" data-start="0"><span class="audio-ch-time">0:00</span>Why Wayland games ignore compositor curves</button>
+        <button type="button" class="audio-ch-btn" data-start="40.92"><span class="audio-ch-time">0:41</span>Safe evdev to uinput proxy &amp; uaccess security</button>
+        <button type="button" class="audio-ch-btn" data-start="122.39"><span class="audio-ch-time">2:02</span>How to interpret your A/B benchmark scores</button>
+      </div>
+      <details class="audio-transcript">
+        <summary>
+          <span>Full Spoken Transcript</span>
+          <span class="how-caret" aria-hidden="true">&#9662;</span>
+        </summary>
+        <div class="audio-transcript-body">
+          <div>
+            <h4>0:00 · Why Wayland games ignore compositor mouse curves</h4>
+            <p>On a normal Linux desktop, your Wayland compositor controls pointer speed and acceleration. The moment you launch a first-person shooter or a browser aim test with Pointer Lock, the game locks the cursor and reads raw relative deltas through Wayland's relative pointer and pointer constraints protocols, or through XWayland raw input. Those counts come straight from libinput, completely bypassing desktop sensitivity and acceleration profiles. If you want steady micro-adjustments for fine tracking and faster turns when flicking across the mousepad, desktop settings cannot help.</p>
+          </div>
+          <div>
+            <h4>0:41 · How a safe evdev to uinput proxy avoids kernel modules and keylogging permissions</h4>
+            <p>The traditional Linux workaround was an out-of-tree kernel HID driver. Kernel modules break across kernel updates and cannot see which window has focus, so your desktop cursor accelerates too. Wayland Raw Accel moves the curve into userspace with a zero-dependency C daemon called accel-proxy. Sitting right below libinput, it grabs only your mouse pointer event node, converts raw sensor counts into physical hand speed in centimeters per second, and carries fractional sub-counts across frames so slow moves never vanish into rounding. It emits a virtual mouse through uinput, and if the daemon ever exits or crashes, the Linux kernel immediately drops the grab and hands your physical mouse straight back. Just as important is Linux security. Never add your user account to the input group, because that lets every process in your session read every keystroke from your keyboard. Instead, a targeted udev rule tags only your mouse pointer node and uinput with uaccess, leaving keyboards untouched. On Hyprland, window-aware switching applies the curve only while your chosen game is focused.</p>
+          </div>
+          <div>
+            <h4>2:02 · How to interpret your A/B benchmark scores</h4>
+            <p>In this browser benchmark, Run A gives you a flat one-to-one baseline while Run B applies your custom speed curve on the exact same seeded target path. Play three to five alternating A and B pairs on one seed before comparing averages so warm-up effects cancel out. Watch four numbers. RMS error in degrees measures average tracking tightness, where lower is better. On-target percentage shows how much of the twenty-second round your crosshair stayed inside the hitbox. Overshoots count how often you crossed past the target; if overshoots rise on Run B, lower the cap or widen the acceleration ramp. Finally, check frame timing p50, p95, and p99 in milliseconds to confirm a weak round came from the curve rather than browser stutter, then export CSV or JSON to inspect every trial.</p>
+          </div>
+        </div>
+      </details>
+    </section>
     <details class="how-it-works" id="howItWorks">
       <summary>
         <span>How Wayland Raw Mouse Acceleration Works (<code>evdev</code> &rarr; <code>uinput</code>)</span>
@@ -1626,9 +1686,121 @@ async function launchRound() {
 
 cv.addEventListener('click', launchRound);
 panel.addEventListener('click', e => {
-  if (e.target.closest('button, input, select, label, a, nav, details, summary, .mobile-banner, .math-readout, .ab-panel, .how-it-works, .panel-links, .intro-lead')) return;
+  if (e.target.closest('button, input, select, label, a, nav, details, summary, audio, #audio-guide, .audio-guide, .mobile-banner, .math-readout, .ab-panel, .how-it-works, .panel-links, .intro-lead')) return;
   launchRound();
 });
+
+(function initAudioGuide() {
+  const audio = document.getElementById('audioGuideEl');
+  const guide = document.getElementById('audio-guide');
+  if (!audio || !guide) return;
+  const STORAGE_KEY = 'lvh-audio-wayland-raw-accel';
+  const SPEEDS = [1, 1.25, 1.5, 2];
+  let speedIdx = 0;
+  const chBtns = Array.from(guide.querySelectorAll('.audio-ch-btn'));
+  const backBtn = document.getElementById('audioBack15');
+  const fwdBtn = document.getElementById('audioFwd30');
+  const speedBtn = document.getElementById('audioSpeedBtn');
+  const resumeNote = document.getElementById('audioResumeNote');
+
+  const fmtTime = sec => {
+    const s = Math.max(0, Math.floor(sec || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  const syncChapters = () => {
+    const t = audio.currentTime || 0;
+    let activeIdx = 0;
+    for (let i = 0; i < chBtns.length; i++) {
+      const start = parseFloat(chBtns[i].dataset.start || '0');
+      if (t + 0.25 >= start) activeIdx = i;
+    }
+    chBtns.forEach((b, i) => b.classList.toggle('active', i === activeIdx));
+  };
+
+  let savedTime = 0;
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved && typeof saved.time === 'number' && saved.time > 2 && saved.time < 178) {
+      savedTime = saved.time;
+      if (resumeNote) resumeNote.textContent = `Resume from ${fmtTime(savedTime)} · English`;
+    }
+    if (saved && typeof saved.rate === 'number') {
+      const idx = SPEEDS.indexOf(saved.rate);
+      if (idx >= 0) {
+        speedIdx = idx;
+        audio.playbackRate = SPEEDS[speedIdx];
+        if (speedBtn) speedBtn.textContent = `Speed: ${SPEEDS[speedIdx]}x`;
+      }
+    }
+  } catch (_err) {}
+
+  let appliedResume = false;
+  audio.addEventListener('loadedmetadata', () => {
+    if (!appliedResume && savedTime > 0 && savedTime < (audio.duration || 182) - 2) {
+      audio.currentTime = savedTime;
+      appliedResume = true;
+      syncChapters();
+    }
+  });
+
+  const saveState = () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        time: audio.ended ? 0 : Math.floor(audio.currentTime || 0),
+        rate: audio.playbackRate || 1
+      }));
+    } catch (_err) {}
+  };
+
+  audio.addEventListener('timeupdate', () => {
+    syncChapters();
+    if (Math.floor(audio.currentTime) % 3 === 0) saveState();
+  });
+  audio.addEventListener('pause', saveState);
+  audio.addEventListener('ended', saveState);
+
+  if (backBtn) {
+    backBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      audio.currentTime = Math.max(0, (audio.currentTime || 0) - 15);
+      syncChapters();
+      saveState();
+    });
+  }
+  if (fwdBtn) {
+    fwdBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const dur = Number.isFinite(audio.duration) ? audio.duration : 182.14;
+      audio.currentTime = Math.min(dur, (audio.currentTime || 0) + 30);
+      syncChapters();
+      saveState();
+    });
+  }
+  if (speedBtn) {
+    speedBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      speedIdx = (speedIdx + 1) % SPEEDS.length;
+      audio.playbackRate = SPEEDS[speedIdx];
+      speedBtn.textContent = `Speed: ${SPEEDS[speedIdx]}x`;
+      saveState();
+    });
+  }
+  chBtns.forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const target = parseFloat(btn.dataset.start || '0');
+      appliedResume = true;
+      if (audio.readyState >= 1) {
+        audio.currentTime = target;
+      } else {
+        audio.addEventListener('loadedmetadata', () => { audio.currentTime = target; }, { once: true });
+      }
+      audio.play().catch(() => {});
+      syncChapters();
+    });
+  });
+})();
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement !== cv && state === 'running') {
     if (standalone) {

@@ -18,7 +18,9 @@ device = Example Gaming Mouse
 # always = curve everywhere (desktop too)
 # off    = proxy passes everything through unchanged
 mode = auto
-focus_class = steam_app_2073850
+# Uncomment and set to your target game's Wayland/XWayland window class
+# (or comma-separated list). Find it on Hyprland via `hyprctl activewindow`.
+# focus_class = steam_app_YOUR_APP_ID
 
 # curve = classic : flat (base) up to offset_cm_s, then eases up to base*cap
 # curve = sync    : pivots around sync_cm_s (gain = base there); slower hand speeds go

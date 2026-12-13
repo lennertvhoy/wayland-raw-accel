@@ -1,0 +1,23 @@
+{
+  "title": "Wayland Raw Accel: Audio Guide",
+  "file": "wayland-raw-accel-audio.mp3",
+  "duration_seconds": 182.14,
+  "size_bytes": 2186955,
+  "chapters": [
+    {
+      "title": "Why Wayland games ignore compositor mouse curves",
+      "start": 0.0,
+      "end": 40.92
+    },
+    {
+      "title": "How a safe evdev to uinput proxy avoids kernel modules and keylogging permissions",
+      "start": 40.92,
+      "end": 122.39
+    },
+    {
+      "title": "How to interpret your A/B benchmark scores",
+      "start": 122.39,
+      "end": 182.14
+    }
+  ]
+}

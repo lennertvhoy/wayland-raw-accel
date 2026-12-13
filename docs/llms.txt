@@ -1,10 +1,9 @@
-# wayland-raw-accel — Aim & Accel Benchmark
+# wayland-raw-accel: Aim & Accel Benchmark
 
 > Standalone browser 3D Canvas aim-tracking benchmark and Wayland/XWayland userspace `evdev` -> `uinput` Raw Accel proxy by Lennert Van Hoyweghen.
 
 ## Live App & Links
 
-- [Aim Curve Test (3D Benchmark)](https://lennertvhoy.github.io/wayland-raw-accel/): Five 20-second browser scenarios (Close Tracking, Long-Range Tracking, Flicks, Recoil Control, Cashout Duel) using Pointer Lock with live horizontal/vertical error traces.
+- [Aim Curve Test (3D Benchmark)](https://lennertvhoy.github.io/wayland-raw-accel/): Five 20-second browser scenarios (Close Tracking, Long-Range Tracking, Flicks, Recoil Control, Strafe Duel) using Pointer Lock with live horizontal/vertical error traces and a chaptered audio explainer.
 - [GitHub Repository](https://github.com/lennertvhoy/wayland-raw-accel): Zero-dependency C `accel-proxy.c` daemon, `finals-accel` CLI, `cursor-guard.py` multi-monitor guard, `aimmodel.py`, and 267+ automated tests.
-- [Field Guide (Lenny Guides)](https://lennertvhoy.github.io/Lenny_Guides/linux/wayland-raw-accel-and-input/): Architecture notes and practical Linux/Wayland input setup.
-- [Workshop Hub](https://lennertvhoy.github.io/): Complete open engineering knowledge base and tool index.
+- [lennertvhoy.github.io](https://lennertvhoy.github.io/): Guides, interactive labs, and open-source Linux tools.

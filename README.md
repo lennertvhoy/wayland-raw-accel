@@ -1,12 +1,14 @@
 # wayland-raw-accel
 
-Userspace `evdev` → `uinput` Raw Accel proxy for Wayland and XWayland gaming, paired with a control CLI, offline aim/workspace model, multi-monitor cursor guard, and a playable 3D Canvas aim-tracking benchmark.
+Raw mouse acceleration scales cursor sensitivity with physical hand speed, keeping slow micro-adjustments steady while speeding up wide turns across the mousepad. Under Wayland and XWayland, games that lock the pointer via `zwp_relative_pointer_v1` and `zwp_pointer_constraints_v1` read unaccelerated deltas straight from `libinput`, bypassing compositor acceleration settings.
+
+`wayland-raw-accel` solves this in userspace with a zero-dependency C `evdev` to `uinput` proxy, paired with a control CLI, an offline aim/workspace model, a multi-monitor cursor guard, and a playable 3D Canvas aim-tracking benchmark.
 
 **Playable 3D aim benchmark (GitHub Pages):** [lennertvhoy.github.io/wayland-raw-accel](https://lennertvhoy.github.io/wayland-raw-accel/) (`docs/index.html`, runs standalone in any browser with Pointer Lock)
 
 ## Why Wayland needs a sub-compositor proxy
 
-Under Wayland and XWayland, raw-input games (including Proton/Wine titles) read unaccelerated relative pointer deltas directly from `libinput`, bypassing compositor sensitivity and acceleration profiles. Out-of-tree kernel modules (`leetmouse` / custom HID drivers) add kernel-upgrade breakage and have no way to switch curves when you alt-tab out of a game.
+Out-of-tree kernel modules (`leetmouse` or custom HID drivers) break across kernel upgrades and have no way to disable acceleration when you alt-tab out of a game.
 
 `accel-proxy` runs as a zero-dependency C daemon directly below `libinput`:
 
@@ -31,7 +33,7 @@ flowchart LR
 
 Open the [live GitHub Pages benchmark](https://lennertvhoy.github.io/wayland-raw-accel/) (built directly from [`docs/index.html`](docs/index.html)) or open `tracktest.html?standalone` locally in any modern browser with Pointer Lock support.
 
-- **Five 20-second scenarios:** Close Tracking, Long-Range Tracking, Flicks, Recoil Control, and Cashout Duel (with strafing, crouch/jump movement, and live horizontal/vertical error traces).
+- **Five 20-second scenarios:** Close Tracking, Long-Range Tracking, Flicks, Recoil Control, and Strafe Duel (with strafing, crouch/jump movement, and live horizontal/vertical error traces).
 - **Sensitivity control:** adjust effective sensitivity in-page for standalone runs, or pair with the local CLI for blind curve comparison.
 - **Blind paired A/B curve testing:** `finals-accel tracktest` serves the page locally, randomizes A/B trial order, hot-reloads `accel-proxy` between rounds, and summarizes paired results:
 
@@ -41,18 +43,27 @@ Open the [live GitHub Pages benchmark](https://lennertvhoy.github.io/wayland-raw
 
 ## Curve families & components
 
-All curves evaluate physical hand speed (`cm/s`) with a time-weighted exponential moving average (`window_ms`):
+All curves evaluate physical hand speed (`cm/s`) with a time-weighted exponential moving average (`window_ms`). Choose `classic` for flat slow tracking with a capped speedup on fast turns, `sync` for a smooth S-curve around one anchor speed, or `table` for an arbitrary custom shape:
 
-- **`classic`** — Flat `base` gain up to `offset_cm_s`, smooth zero-slope knee (`1 - exp(-x^2)`), saturating at `base * cap`.
-- **`sync`** — Raw Accel Synchronous/motivity family pivoting around `sync_cm_s`: `gain(v) = base * motivity ^ tanh(gamma * ln(v / sync_cm_s) / (2 * smooth))`.
-- **`table`** — Arbitrary `point = <cm/s> <gain>` knots interpolated with a monotone cubic Hermite spline (Fritsch–Carlson / Butland) in `ln(speed)` with flat tails.
-- **Directional shaping** — Optional sideways-only spline (`x_point`), independent per-direction boosts (`x_left_boost`, `x_right_boost`, `y_boost`, `y_up_boost`), and vertical decoupling (`y_follow`, `y_down_follow`).
+- **`classic`:** flat `base` gain up to `offset_cm_s`, smooth zero-slope knee (`1 - exp(-x^2)`), saturating at `base * cap`.
+- **`sync`:** Raw Accel Synchronous/motivity family pivoting around `sync_cm_s`: `gain(v) = base * motivity ^ tanh(gamma * ln(v / sync_cm_s) / (2 * smooth))`.
+- **`table`:** arbitrary `point = <cm/s> <gain>` knots interpolated with a monotone cubic Hermite spline (Fritsch-Carlson / Butland) in `ln(speed)` with flat tails.
+- **Directional shaping:** optional sideways-only spline (`x_point`), independent per-direction boosts (`x_left_boost`, `x_right_boost`, `y_boost`, `y_up_boost`), and vertical decoupling (`y_follow`, `y_down_follow`).
+
+The CLI retains its historical `finals-accel` command name so existing systemd units, scripts, and configs keep working without breaking changes, even though the proxy itself is game-agnostic.
+
+### Core tool
 
 | File | Role |
 |---|---|
-| [`accel-proxy.c`](accel-proxy.c) | Zero-dependency C `evdev` → `uinput` daemon (`--check`, `--print-curve`, `--gain-at`, `--directions-at`, `--pipe` offline simulation) |
+| [`accel-proxy.c`](accel-proxy.c) | Zero-dependency C `evdev` to `uinput` daemon (`--check`, `--print-curve`, `--gain-at`, `--directions-at`, `--pipe` offline simulation) |
 | [`finals-accel`](finals-accel) | Control CLI: presets, `SIGUSR1` hot-reload, ruler/A4 DPI measurement, speed histograms, blind A/B tests, and adaptive drills |
 | [`docs/index.html`](docs/index.html) / [`tracktest.html`](tracktest.html) | Standalone GitHub Pages and CLI-backed 3D Canvas aim benchmark + [`tracktest-path.js`](tracktest-path.js) target simulator |
+
+### Optional utilities
+
+| File | Role |
+|---|---|
 | [`aimmodel.py`](aimmodel.py) | Offline physical workspace & mousepad-lift Monte-Carlo model + A/B statistical power planner (stdlib-only) |
 | [`cursor-guard.py`](cursor-guard.py) | Hyprland/XWayland multi-monitor pointer-escape guard (XFixes cursor visibility + lock-signature fallback) |
 | [`game-sens`](game-sens) | Counts-per-360° measurement helper for matching sensitivity across games |
@@ -81,7 +92,7 @@ Find your mouse's exact `evdev` name:
 libinput list-devices | grep -E 'Device:|Kernel:'
 ```
 
-Copy [`config.default`](config.default) to `~/.config/finals-mouse-accel/config`, set `device = <exact evdev name>`, and set `focus_class` to your target game's Wayland/XWayland window class (or `mode = always` to run everywhere). Validate and inspect the curve without grabbing any device:
+Copy [`config.default`](config.default) to `~/.config/finals-mouse-accel/config`, set `device = <exact evdev name>`, and uncomment `# focus_class = steam_app_YOUR_APP_ID` with your target game's Wayland/XWayland window class (or set `mode = always` to run everywhere). Validate and inspect the curve without grabbing any device:
 
 ```bash
 ./accel-proxy --config ~/.config/finals-mouse-accel/config --check
@@ -90,7 +101,9 @@ Copy [`config.default`](config.default) to `~/.config/finals-mouse-accel/config`
 
 ### 3. Install an unprivileged `udev` rule (recommended)
 
-To grant your logged-in seat access to only your mouse's pointer node (without root or the `input` group), look up its USB vendor/product IDs via `lsusb` or `udevadm info`, edit [`udev/72-wayland-raw-accel.rules.example`](udev/72-wayland-raw-accel.rules.example), and install it:
+Avoid adding your user account to the `input` group: membership in `input` grants every process in your desktop session read access to `/dev/input/event*` keyboard devices, turning any untrusted app into a potential keylogger. Instead, tag only your specific mouse pointer node (`ENV{ID_INPUT_MOUSE}=="1"`) and `/dev/uinput` with `TAG+="uaccess"`, so `systemd-logind` grants scoped ACL access only to your active seat and leaves all keyboards unreadable.
+
+Look up your mouse's USB vendor and product IDs via `lsusb` or `udevadm info`, edit [`udev/72-wayland-raw-accel.rules.example`](udev/72-wayland-raw-accel.rules.example), and install it:
 
 ```bash
 sudo install -m 0644 udev/72-wayland-raw-accel.rules.example /etc/udev/rules.d/72-wayland-raw-accel.rules
@@ -129,14 +142,14 @@ make build && make test
 
 - **Linux-only (`evdev` + `uinput`):** built and tested on Wayland/XWayland; not applicable to Windows or macOS.
 - **Compositor integration:** automatic per-window switching (`mode = auto`) and `cursor-guard.py` use Hyprland's IPC socket. On other Wayland compositors, set `mode = always` or toggle the service via `finals-accel on|off`.
-- **Game-tuned defaults:** default `focus_class` (`steam_app_2073850`), built-in CLI presets, and benchmark recoil profiles were tuned for *THE FINALS*. The proxy itself is game-agnostic once `device`, `dpi`, and `focus_class` (or `mode = always`) are configured.
+- **Game-agnostic core:** built-in CLI presets and recoil benchmark profiles started from competitive FPS tuning, and the CLI keeps its historical `finals-accel` name for backward compatibility. Set `device`, `dpi`, and `focus_class` (or `mode = always`) to use the proxy with any game.
 - **Optional dependencies:** `accel-proxy.c`, `finals-accel`, `aimmodel.py`, `cursor-guard.py`, and `atk-readout.py` use only C/Python standard libraries. `design-sideways.py` requires `numpy` and `scipy`; `e2e.py` requires `python-evdev`.
 - **HID DPI readout scope:** `atk-readout.py` is read-only and supports the OpenMouse ATK/VXE 1K protocol; for any other mouse, calibrate once with `finals-accel measure`.
 
 ## License
 
-MIT — Copyright (c) 2026 Lennert Van Hoyweghen. See [LICENSE](LICENSE).
+MIT: Copyright (c) 2026 Lennert Van Hoyweghen. See [LICENSE](LICENSE).
 
 ---
 
-Part of the [Open Engineering Workshop](https://lennertvhoy.github.io/) · Companion field note: [Lenny Guides — Wayland Raw Accel & Input](https://lennertvhoy.github.io/Lenny_Guides/linux/wayland-raw-accel-and-input/) · [Live 3D Aim Benchmark](https://lennertvhoy.github.io/wayland-raw-accel/)
+Part of [lennertvhoy.github.io](https://lennertvhoy.github.io/) · [Live 3D Aim Benchmark](https://lennertvhoy.github.io/wayland-raw-accel/)
