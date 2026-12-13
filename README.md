@@ -2,7 +2,7 @@
 
 Userspace `evdev` → `uinput` Raw Accel proxy for Wayland and XWayland gaming, paired with a control CLI, offline aim/workspace model, multi-monitor cursor guard, and a playable 3D Canvas aim-tracking benchmark.
 
-**Playable 3D aim benchmark (GitHub Pages):** [lennertvhoy.github.io/wayland-raw-accel](https://lennertvhoy.github.io/wayland-raw-accel/) (`docs/index.html`, runs standalone in any browser with Pointer Lock) · [Open Engineering Workshop](https://lennertvhoy.github.io/) · [Field Guide](https://lennertvhoy.github.io/Lenny_Guides/linux/wayland-raw-accel-and-input/)
+**Playable 3D aim benchmark (GitHub Pages):** [lennertvhoy.github.io/wayland-raw-accel](https://lennertvhoy.github.io/wayland-raw-accel/) (`docs/index.html`, runs standalone in any browser with Pointer Lock)
 
 ## Why Wayland needs a sub-compositor proxy
 
