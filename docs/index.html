@@ -97,17 +97,462 @@
     .topbar-nav { gap: 10px; }
     #panel { padding-top: 76px; }
   }
+
+/* lvh-ecosystem-nav:start */
+.lvh-eco-bar, .lvh-eco-footer {
+  --lvh-bg: #131311;
+  --lvh-surface: #1b1b18;
+  --lvh-surface-hover: #24231e;
+  --lvh-ink: #edeae2;
+  --lvh-muted: #b5afa4;
+  --lvh-border: #2e2d27;
+  --lvh-accent: #e5b352;
+  --lvh-accent-ink: #141310;
+  --lvh-accent-soft: rgba(229, 179, 82, 0.16);
+  --lvh-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+.lvh-eco-bar {
+  position: relative;
+  z-index: 60;
+  background: var(--lvh-bg);
+  color: var(--lvh-ink);
+  border-bottom: 1px solid var(--lvh-border);
+  font-family: "Inter", "Open Sans", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+.lvh-eco-bar *, .lvh-eco-footer * {
+  box-sizing: border-box;
+}
+.lvh-eco-inner {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 6px 16px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: relative;
+}
+.lvh-eco-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.lvh-eco-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--lvh-ink);
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  padding: 3px 6px 3px 3px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.lvh-eco-home:hover, .lvh-eco-home:focus-visible {
+  background: var(--lvh-surface-hover);
+  color: var(--lvh-accent);
+}
+.lvh-eco-home.is-active {
+  color: var(--lvh-accent);
+}
+.lvh-eco-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--lvh-accent);
+  color: var(--lvh-accent-ink);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+.lvh-eco-home-short { display: none; }
+.lvh-eco-sep {
+  display: none;
+  color: var(--lvh-muted);
+  opacity: 0.65;
+}
+.lvh-eco-crumb {
+  display: none;
+  color: var(--lvh-accent);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+.lvh-eco-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1 1 auto;
+  justify-content: center;
+  min-width: 0;
+}
+.lvh-eco-links li {
+  margin: 0;
+  padding: 0;
+}
+.lvh-eco-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  color: var(--lvh-muted);
+  text-decoration: none;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.lvh-eco-link:hover, .lvh-eco-link:focus-visible {
+  background: var(--lvh-surface-hover);
+  color: var(--lvh-ink);
+}
+.lvh-eco-link.is-active {
+  background: var(--lvh-accent-soft);
+  color: var(--lvh-accent);
+  font-weight: 700;
+}
+.lvh-eco-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+.lvh-eco-trigger {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--lvh-border);
+  background: var(--lvh-surface);
+  color: var(--lvh-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+.lvh-eco-trigger::-webkit-details-marker { display: none; }
+.lvh-eco-trigger:hover, .lvh-eco-trigger:focus-visible {
+  border-color: var(--lvh-accent);
+  color: var(--lvh-accent);
+}
+.lvh-eco-menu[open] .lvh-eco-trigger {
+  border-color: var(--lvh-accent);
+  background: var(--lvh-accent-soft);
+  color: var(--lvh-accent);
+}
+.lvh-eco-caret {
+  font-size: 10px;
+  transition: transform 140ms ease;
+}
+.lvh-eco-menu[open] .lvh-eco-caret {
+  transform: rotate(180deg);
+}
+.lvh-eco-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(640px, calc(100vw - 24px));
+  background: var(--lvh-surface);
+  color: var(--lvh-ink);
+  border: 1px solid var(--lvh-border);
+  border-radius: 10px;
+  box-shadow: var(--lvh-shadow);
+  padding: 14px;
+  z-index: 999;
+  text-align: left;
+}
+.lvh-eco-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--lvh-border);
+}
+.lvh-eco-panel-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--lvh-muted);
+}
+.lvh-eco-panel-home {
+  color: var(--lvh-accent);
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lvh-eco-panel-home:hover, .lvh-eco-panel-home:focus-visible {
+  text-decoration: underline;
+}
+.lvh-eco-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lvh-eco-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--lvh-border);
+  background: var(--lvh-bg);
+  color: var(--lvh-ink);
+  text-decoration: none;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.lvh-eco-card:hover, .lvh-eco-card:focus-visible {
+  border-color: var(--lvh-accent);
+  background: var(--lvh-surface-hover);
+}
+.lvh-eco-card.is-active {
+  border-color: var(--lvh-accent);
+  background: var(--lvh-accent-soft);
+}
+.lvh-eco-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lvh-eco-card-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--lvh-ink);
+}
+.lvh-eco-card.is-active .lvh-eco-card-title {
+  color: var(--lvh-accent);
+}
+.lvh-eco-meta {
+  font-size: 11px;
+  color: var(--lvh-muted);
+  white-space: nowrap;
+}
+.lvh-eco-here {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--lvh-accent);
+  color: var(--lvh-accent-ink);
+  white-space: nowrap;
+}
+.lvh-eco-card-desc {
+  font-size: 12px;
+  color: var(--lvh-muted);
+  line-height: 1.4;
+}
+.lvh-eco-shortcuts {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--lvh-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+.lvh-eco-shortcuts-label {
+  color: var(--lvh-muted);
+  font-weight: 600;
+}
+.lvh-eco-shortcut {
+  color: var(--lvh-ink);
+  text-decoration: none;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--lvh-bg);
+  border: 1px solid var(--lvh-border);
+}
+.lvh-eco-shortcut:hover, .lvh-eco-shortcut:focus-visible {
+  border-color: var(--lvh-accent);
+  color: var(--lvh-accent);
+}
+.lvh-eco-bar :focus-visible, .lvh-eco-footer :focus-visible {
+  outline: 2px solid var(--lvh-accent);
+  outline-offset: 2px;
+}
+
+/* Footer cross-site directory */
+.lvh-eco-footer {
+  background: var(--lvh-bg);
+  color: var(--lvh-ink);
+  border-top: 1px solid var(--lvh-border);
+  font-family: "Inter", "Open Sans", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 24px 16px;
+}
+.lvh-eco-footer-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.lvh-eco-footer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+.lvh-eco-footer-brand {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--lvh-ink);
+  text-decoration: none;
+}
+.lvh-eco-footer-brand:hover { color: var(--lvh-accent); }
+.lvh-eco-footer-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12.5px;
+}
+.lvh-eco-footer-quick a {
+  color: var(--lvh-muted);
+  text-decoration: none;
+  font-weight: 500;
+}
+.lvh-eco-footer-quick a:hover {
+  color: var(--lvh-accent);
+  text-decoration: underline;
+}
+.lvh-eco-footer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.lvh-eco-fitem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--lvh-border);
+  background: var(--lvh-surface);
+  color: var(--lvh-ink);
+  text-decoration: none;
+}
+.lvh-eco-fitem:hover, .lvh-eco-fitem:focus-visible {
+  border-color: var(--lvh-accent);
+  background: var(--lvh-surface-hover);
+}
+.lvh-eco-fitem.is-active {
+  border-color: var(--lvh-accent);
+  background: var(--lvh-accent-soft);
+}
+.lvh-eco-ftitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lvh-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lvh-eco-fitem.is-active .lvh-eco-ftitle {
+  color: var(--lvh-accent);
+}
+.lvh-eco-fhere {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--lvh-accent);
+  color: var(--lvh-accent-ink);
+}
+.lvh-eco-fdesc {
+  font-size: 11.5px;
+  color: var(--lvh-muted);
+  line-height: 1.38;
+}
+
+@media (max-width: 1060px) {
+  .lvh-eco-links { display: none; }
+  .lvh-eco-sep, .lvh-eco-crumb { display: inline; }
+}
+@media (max-width: 620px) {
+  .lvh-eco-grid { grid-template-columns: 1fr; }
+  .lvh-eco-inner { padding: 6px 12px; }
+}
+@media (max-width: 440px) {
+  .lvh-eco-home-full { display: none; }
+  .lvh-eco-home-short { display: inline; }
+}
+@media print {
+  .lvh-eco-bar, .lvh-eco-footer { display: none !important; }
+}
+.lvh-eco-bar.lvh-eco-fixed { position: fixed; top: 0; left: 0; right: 0; z-index: 40; width: 100%; }
+.lvh-eco-bar.lvh-eco-fixed .lvh-eco-inner { width: 100%; max-width: 1220px; }
+/* lvh-ecosystem-nav:end */
 </style>
 </head>
 <body>
-<header class="topbar" id="topbar">
-  <span class="topbar-brand"><span class="topbar-dot" aria-hidden="true"></span>wayland-raw-accel</span>
-  <nav class="topbar-nav" aria-label="Workshop navigation">
-    <a href="https://lennertvhoy.github.io/">Workshop Hub</a>
-    <a href="https://lennertvhoy.github.io/Lenny_Guides/linux/wayland-raw-accel-and-input/">Field Guide</a>
-    <a href="https://github.com/lennertvhoy/wayland-raw-accel">GitHub Repo</a>
-  </nav>
-</header>
+<!-- lvh-ecosystem-bar:start -->
+<nav id="topbar" class="lvh-eco-bar lvh-eco-fixed" aria-label="Site sections" data-lvh-nav-version="2026-12-13.1" data-lvh-active="labs">
+  <div class="lvh-eco-inner">
+    <div class="lvh-eco-left">
+      <a class="lvh-eco-home" href="https://lennertvhoy.github.io/" aria-label="lennertvhoy.github.io Home">
+        <span class="lvh-eco-mark" aria-hidden="true">LV</span>
+        <span class="lvh-eco-home-full">lennertvhoy</span>
+        <span class="lvh-eco-home-short">Home</span>
+      </a>
+      <span class="lvh-eco-sep" aria-hidden="true">/</span><a class="lvh-eco-crumb" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page">Labs &amp; Demos</a>
+    </div>
+    <ul class="lvh-eco-links">
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/Lenny_Guides/">Guides</a></li>
+      <li><a class="lvh-eco-link is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page">Labs &amp; Demos</a></li>
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/Lenny_Guides/book/">Book</a></li>
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/governing-ai-agents/">Monograph</a></li>
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/field-notes/">Field Notes</a></li>
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/StatePort-Site/">StatePort</a></li>
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/#catalog">Projects</a></li>
+    </ul>
+    <details class="lvh-eco-menu">
+      <summary class="lvh-eco-trigger"><span>All sections</span><span class="lvh-eco-caret" aria-hidden="true">&#9662;</span></summary>
+      <div class="lvh-eco-panel">
+        <div class="lvh-eco-panel-head">
+          <span class="lvh-eco-panel-title">All of lennertvhoy.github.io</span>
+          <a class="lvh-eco-panel-home" href="https://lennertvhoy.github.io/">Directory Home -&gt;</a>
+        </div>
+        <div class="lvh-eco-grid">
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/Lenny_Guides/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Guides</span><span class="lvh-eco-meta">55+ EN · 18 NL</span></span><span class="lvh-eco-card-desc">Field manual, workflows, Linux &amp; diagnostics</span></a>
+          <a class="lvh-eco-card is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Labs &amp; Demos</span><span class="lvh-eco-here">Here</span></span><span class="lvh-eco-card-desc">5 simulators, pass explorer &amp; 3D benchmark</span></a>
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/Lenny_Guides/book/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Book</span><span class="lvh-eco-meta">22 Ch · 37m Audio</span></span><span class="lvh-eco-card-desc">The Last Light — 22 chapters, worksheets &amp; audio</span></a>
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/governing-ai-agents/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Monograph</span><span class="lvh-eco-meta">9 Ch · PDF · Audio</span></span><span class="lvh-eco-card-desc">Governing AI Agents — PDF, setups &amp; audio</span></a>
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/field-notes/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Field Notes</span><span class="lvh-eco-meta">Deep-Dive Essays</span></span><span class="lvh-eco-card-desc">Standalone local-AI &amp; agent case studies</span></a>
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/StatePort-Site/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">StatePort</span><span class="lvh-eco-meta">37 Docs · Alpha</span></span><span class="lvh-eco-card-desc">Local-first AI runtime docs &amp; releases</span></a>
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/#catalog"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Projects</span><span class="lvh-eco-meta">18 Repos · Map</span></span><span class="lvh-eco-card-desc">18 blueprints, archives &amp; system map</span></a>
+        </div>
+        <div class="lvh-eco-shortcuts">
+          <span class="lvh-eco-shortcuts-label">Quick links:</span>
+          <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/Lenny_Guides/diagnostics/">Diagnose a Symptom</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/sumi-cosmos/">sumi-cosmos</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/wayland-raw-accel/">3D Aim Benchmark</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/#ecosystem">System Map</a> <a class="lvh-eco-shortcut" href="https://github.com/lennertvhoy">GitHub</a>
+        </div>
+      </div>
+    </details>
+  </div>
+</nav>
+<!-- lvh-ecosystem-bar:end -->
 <canvas id="c"></canvas>
 <div id="panel"><div><h1>Aim Curve Test</h1><p id="msg">Loading…</p></div></div>
 <script>window.TRACKTEST_STANDALONE = true;</script>
@@ -374,7 +819,7 @@ async function post(path, body) {
   return r.json();
 }
 
-function show(html) { msg.innerHTML = html; panel.style.display = 'grid'; if (topbar) topbar.style.display = 'flex'; }
+function show(html) { msg.innerHTML = html; panel.style.display = 'grid'; if (topbar) topbar.style.display = 'block'; }
 function hide() { panel.style.display = 'none'; if (topbar) topbar.style.display = 'none'; }
 
 function isTouchOrNoPointerLock() {
