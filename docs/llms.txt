@@ -1,9 +1,9 @@
 # wayland-raw-accel: Aim & Accel Benchmark
 
-> Standalone browser 3D Canvas aim-tracking benchmark and Wayland/XWayland userspace `evdev` -> `uinput` Raw Accel proxy by Lennert Van Hoyweghen.
+> Browser 3D Canvas aim-tracking benchmark (runs in any desktop browser on Windows, macOS, or Linux) paired with a Linux/Wayland-only userspace `evdev` (raw input) -> `uinput` (virtual mouse) acceleration proxy by Lennert Van Hoyweghen. Automatic per-window switching requires Hyprland.
 
 ## Live App & Links
 
-- [Aim Curve Test (3D Benchmark)](https://lennertvhoy.github.io/wayland-raw-accel/): Five 20-second browser scenarios (Close Tracking, Long-Range Tracking, Flicks, Recoil Control, Strafe Duel) using Pointer Lock with live horizontal/vertical error traces and a chaptered audio explainer.
-- [GitHub Repository](https://github.com/lennertvhoy/wayland-raw-accel): Zero-dependency C `accel-proxy.c` daemon, `finals-accel` CLI, `cursor-guard.py` multi-monitor guard, `aimmodel.py`, and 267+ automated tests.
-- [lennertvhoy.github.io](https://lennertvhoy.github.io/): Guides, interactive labs, and open-source Linux tools.
+- [Aim Curve Test (3D Benchmark)](https://lennertvhoy.github.io/wayland-raw-accel/): Five 20-second desktop browser scenarios (Close Tracking, Long-Range Tracking, Flicks, Recoil Control, Strafe Duel) using Pointer Lock, seeded A/B `classic` curve simulation, live horizontal/vertical error traces, and a chaptered audio explainer.
+- [GitHub Repository](https://github.com/lennertvhoy/wayland-raw-accel): Linux/Wayland-only zero-dependency C `accel-proxy.c` daemon (auto-switching requires Hyprland), `finals-accel` CLI, `cursor-guard.py` multi-monitor guard, `aimmodel.py`, and automated tests.
+- [lennertvhoy.github.io](https://lennertvhoy.github.io/): Guides, interactive labs, and open-source and source-available Linux tools.

@@ -27,6 +27,10 @@
   .controls button.active { background: #222d3d; border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .sens-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 12px; font-size: 13px; color: var(--dim); }
   .sens-row input { width: 140px; accent-color: var(--accent); }
+  .scen-controls-hint { margin: 6px auto 10px; padding: 7px 11px; background: rgba(22, 29, 39, .9); border: 1px solid #2a3648; border-radius: 6px; font-size: 12.5px; color: var(--dim); text-align: left; line-height: 1.45; }
+  .scen-controls-hint strong { color: var(--accent); }
+  .start-btn { background: var(--accent); color: #0b0e13; border: 1px solid var(--accent); border-radius: 8px; padding: 10px 22px; font: 700 14px system-ui, sans-serif; cursor: pointer; margin: 8px 0 6px; }
+  .start-btn:hover, .start-btn:focus-visible { filter: brightness(1.08); outline: 2px solid var(--fg); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -35,8 +39,8 @@
 <script src="./tracktest-path.js"></script>
 <script>
 'use strict';
-// Units: degrees. One mouse count turns DEG_PER_COUNT (THE FINALS yaw 0.001 x in-game sens 2), times the calibration scale that
-// undoes any desktop pointer scaling, so the counts the proxy emits turn the view exactly as in the game.
+// Units: degrees. One mouse count turns DEG_PER_COUNT (standard FPS yaw baseline), times the calibration scale that
+// undoes any desktop pointer scaling, so the counts the proxy emits turn the view consistently.
 const DEG_PER_COUNT = 0.002, VFOV = 81, TRIAL_S = 20;
 const STANDALONE_SCENARIOS = {
   close: { kind: 'track', label: 'Close Tracking', dist: 4.0, radius: 0.32, az_limit: 25, speed_deg_s: 96,
@@ -47,12 +51,12 @@ const STANDALONE_SCENARIOS = {
     jump_prob: 0, jump_height: 0, jump_s: .6, el_amp: 1.8, el_period: 5.5 },
   flick: { kind: 'flick', label: 'Flicks', dist: 6.0, radius: 0.34, min_angle: 14, max_angle: 42, el_limit: 12,
     hold_s: 1.6, settle_s: 0.18 },
-  recoil: { kind: 'recoil', label: 'Recoil Control', weapon: 'Lewis Gun', dist: 8.0, radius: 0.48, az_limit: 18,
+  recoil: { kind: 'recoil', label: 'Recoil Control', weapon: 'automatic rifle', dist: 8.0, radius: 0.48, az_limit: 18,
     speed_deg_s: 36, rev_min: 0.5, rev_max: 1.4, reverse_prob: .75, boost: 1.25, boost_s: .3, boost_prob: .05,
     jump_prob: 0, jump_height: 0, jump_s: .6, el_amp: 0, el_period: 4, ads: { zoom: 1.25 },
     recoil: { rpm: 600, kick_deg: 1.6, sway_deg: 0.35, mag: 47, reload_s: 3.0,
       pattern: [1.60, 1.31, 1.02, 0.73, 0.44, 0.15, -0.22, -0.58, -0.80, -0.73] } },
-  duel: { kind: 'recoil', label: 'Cashout Duel', weapon: 'Lewis Gun', duel: true, snaptap: true,
+  duel: { kind: 'recoil', label: 'Strafe Duel', weapon: 'automatic rifle', duel: true, snaptap: true,
     dist_min: 6.0, dist_max: 14.0, radius: 0.45, body: { half_w: 0.45, height: 1.8 }, az_limit: 26,
     speed_mps_min: 3.5, speed_mps_max: 5.5, rev_min: 0.25, rev_max: 0.85, reverse_prob: .78,
     boost: 1.35, boost_s: .35, boost_prob: .08, jump_prob: .1, jump_height: 1.0, jump_s: .55,
@@ -75,7 +79,7 @@ let traceH = [], traceV = [], traceT = 0, lastRound = null, sessionRounds = [], 
 const num = (v, d = 1) => (v == null || Number.isNaN(v) ? '-' : v.toFixed(d));          // null-safe numbers for the readouts
 const KEYMAP = { KeyA: 'a', KeyD: 'd', KeyC: 'crouch', ControlLeft: 'crouch', Space: 'jump' };
 
-// ADS: zoom narrows the FOV; sensitivity scales with it (zoom sensitivity 1.0, FOV-matched; an estimate for THE FINALS).
+// ADS: zoom narrows the FOV; sensitivity scales with it (FOV-matched zoom sensitivity 1.0).
 function fovNow() {
   const z = ads && SCEN.ads ? SCEN.ads.zoom : 1;
   return 2 * Math.atan(Math.tan(VFOV / 2 * Math.PI / 180) / z) * 180 / Math.PI;
@@ -136,7 +140,7 @@ function draw() {
   }
   if (me && stats) {
     g.fillStyle = '#ffffff'; g.font = `${14 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'right';
-    g.fillText(`Hits taken ${enemy ? enemy.hits : 0}   ${me.snaptap ? 'SnapKey' : 'raw A/D'}${ads ? '   ADS' : ''}`, W - 20 * devicePixelRatio, 30 * devicePixelRatio);
+    g.fillText(`Hits taken ${enemy ? enemy.hits : 0}   ${me.snaptap ? 'SOCD priority' : 'raw A/D'}${ads ? '   ADS' : ''}`, W - 20 * devicePixelRatio, 30 * devicePixelRatio);
   }
   if (SCEN.kind === 'recoil' && stats) {
     g.fillStyle = '#ffffff'; g.font = `${14 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'left';
@@ -239,9 +243,8 @@ function drawTrace() {
   panel(traceV, halfH, y0 + 2 * d + ph + 2 * d, `up/down, on the body within ${halfH.toFixed(1)}°`, '#6fb3d2');
 }
 
-// The dodge cues: how fast he taps, how long a flick lasts and how varied the rhythm is, each against the band the model's
-// own grid says is best. They are cues on the RATE, never a beat: a metronome would make his rhythm regular, and the enemy
-// reads a regular rhythm better than an irregular one.
+// Strafe dodge cues: tap pace, reversal duration, and timing variation against target bands.
+// These guide cadence rather than enforcing a metronome, since an even rhythm is easier for an opponent to predict.
 function drawCues(m) {
   const d = devicePixelRatio, cues = SCEN.cues;
   if (!cues || !m) return;
@@ -392,15 +395,12 @@ function startTrial(res) {
   let how = 'Keep the dot on the target';
   if (SCEN.kind === 'long') how = 'Keep the dot on the distant, slowly strafing target';
   if (SCEN.kind === 'flick') how = 'Flick to each new target and settle on it';
-  if (SCEN.kind === 'recoil') how = `Fire the ${SCEN.weapon} in bursts: hold left mouse to fire, release to stop. During RELOADING, lift the mouse and put it back high on the pad - the view stays put - then reacquire. Keep the dot on the target`;
-  if (SCEN.duel) how = `<b>Duel:</b> the target shoots back. Move with <b>A/D</b> (C or Ctrl crouch, Space jump), right mouse = ADS, fire the ${SCEN.weapon} with left mouse. Dodge and keep the dot on the <b>body</b>. This round: <b>${SCEN.snaptap ? 'SnapKey' : 'raw A/D'}</b>` +
+  if (SCEN.kind === 'recoil') how = `Fire the ${SCEN.weapon} in controlled bursts: hold left mouse to fire and pull down to counter vertical climb. During RELOADING, lift and recenter the mouse while the view holds steady, then reacquire the target`;
+  if (SCEN.duel) how = `<b>Strafe Duel:</b> the target returns fire while strafing. Move with <b>A/D</b> (C or Ctrl to crouch, Space to jump), hold right mouse to aim down sights (ADS), and fire the ${SCEN.weapon} with left mouse. Keep the crosshair on the <b>body</b> while dodging. Movement input: <b>${SCEN.snaptap ? 'simultaneous opposing key input (SOCD) last-input priority' : 'raw A/D'}</b>` +
     (SCEN.snaptap
-      ? `<br><span class="small">your SnapKey: hold A and press D and you go <b>right</b>, hold A alone and you go <b>left</b>. The game never sees two keys, so two keys down can never stop you - the orange crosshair only means you let go of both &middot; the ring marks each direction change</span>`
-      : `<br><span class="small">raw A/D: two keys down means <b>stopped</b> (this is what happens without the SnapKey; you cannot be in this state in the game)</span>`) +
-    `<br><span class="small">strafing exactly as you do in the game: <b>hold A, tap D</b>. The tap is the whole point - 120 ms of D is a real flick, longer than that and you are not dodging, you are parking</span>` +
-    `<br><span class="small">the <b>pace</b>, <b>flick</b> and <b>rhythm</b> meters on the left are the model's answer for this chain: aim for <b>1.8-2.4 taps/s</b> (a tap every 0.45-0.55 s), a <b>150-250 ms</b> flick, and <b>varied</b> timing - a steady rhythm is the easiest thing there is to read</span>` +
-    `<br><span class="small">watch <b>drift</b> and <b>outside a 12 m room</b> in the readout: a one-way drift is fine in an open arena, but in a small room it walks you into a corner</span>` +
-    `<br><span class="small">orange screen = the enemy hit you</span>`;
+      ? `<br><span class="small">Last-input priority: pressing the opposite strafe key while holding the first switches direction immediately without stopping. An orange crosshair means neither strafe key is held, and the ring marks each direction change.</span>`
+      : `<br><span class="small">Raw A/D: holding both A and D at the same time stops sideways movement until one key is released.</span>`) +
+    `<br><span class="small">Use the <b>pace</b>, <b>flick</b>, and <b>rhythm</b> meters on the left to vary strafe reversals instead of falling into a predictable beat. Watch <b>drift</b> to stay within a typical room width, and note that an orange screen flash marks an incoming hit.</span>`;
   show(`${label}: ${how} for ${TRIAL_S} s. <b>Click</b> to start.${roundSummary()}`);
   state = 'ready';
 }
@@ -554,7 +554,7 @@ async function showProgress() {
   const physicalKeys = last && last.key_accounting !== 'game-visible';   // older sessions stored the hands, not the game
   const s = last ? last.summary : {};
   const on = s.duel_snapkey, off = s.duel_raw;
-  const snap = on && off ? `<p>Enemy hit you <b>${(100 * on.hit_on_me).toFixed(0)}%</b> with the SnapKey, <b>${(100 * off.hit_on_me).toFixed(0)}%</b> with raw A/D (a state you cannot be in in the game).</p>` : '';
+  const snap = on && off ? `<p>Enemy hit rate was <b>${(100 * on.hit_on_me).toFixed(0)}%</b> with SOCD last-input priority and <b>${(100 * off.hit_on_me).toFixed(0)}%</b> with raw A/D.</p>` : '';
   let rounds = '';
   if (last) {
     rounds = '<table><tr><th>round</th><th>what</th><th>aim</th><th>target</th><th>hits on you</th><th>notes</th></tr>' +
@@ -562,7 +562,7 @@ async function showProgress() {
         const tgt = r.dist != null ? `${num(r.dist)} m${r.tgt_speed ? ` / ${num(r.tgt_speed)} m/s` : ''}` : '-';
         const pct = v => (v == null ? '-' : `${(100 * v).toFixed(0)}%`);
         return r.scenario === 'duel'
-          ? `<tr><td>${i + 1}</td><td>duel${r.level != null ? ` L${num(r.level)}` : ''}, ${r.snaptap ? 'SnapKey' : 'raw A/D'}</td><td>${(100 * r.on_target).toFixed(1)}%<br><span class="small">${r.err_h_deg != null ? `h ${num(r.err_h_deg)}° v ${num(r.err_v_deg)}°` : ''}</span></td><td>${tgt}</td><td>${pct(r.hit_on_me)}</td><td>${num(r.changes_per_s)} changes/s, ${pct(r.still_frac)} under 0.6 m/s<br><span class="small">${r.tap_rate != null ? `pace ${num(r.tap_rate, 2)} taps/s, flick ${num(r.tap_press_ms, 0)} ms, rhythm ${num(r.rhythm_cv, 2)} · ` : ''}${r.drift_m != null ? `drift ${num(r.drift_m)} m, ${pct(r.out_frac)} outside a 12 m room · ` : ''}${r.key_one_frac != null ? `${physicalKeys ? 'hands' : 'game'}: ${pct(r.key_one_frac)} one${physicalKeys ? '' : `, ${pct(r.key_both_frac)} both`}, ${pct(r.key_none_frac)} none` : '-'}${r.key_a_frac != null ? `, A ${pct(r.key_a_frac)} D ${pct(r.key_d_frac)}, ${pct(r.phys_both_frac)} overlap` : ''}</span></td></tr>`
+          ? `<tr><td>${i + 1}</td><td>duel${r.level != null ? ` L${num(r.level)}` : ''}, ${r.snaptap ? 'SOCD priority' : 'raw A/D'}</td><td>${(100 * r.on_target).toFixed(1)}%<br><span class="small">${r.err_h_deg != null ? `h ${num(r.err_h_deg)}° v ${num(r.err_v_deg)}°` : ''}</span></td><td>${tgt}</td><td>${pct(r.hit_on_me)}</td><td>${num(r.changes_per_s)} changes/s, ${pct(r.still_frac)} under 0.6 m/s<br><span class="small">${r.tap_rate != null ? `pace ${num(r.tap_rate, 2)} taps/s, flick ${num(r.tap_press_ms, 0)} ms, rhythm ${num(r.rhythm_cv, 2)} · ` : ''}${r.drift_m != null ? `drift ${num(r.drift_m)} m, ${pct(r.out_frac)} outside a 12 m room · ` : ''}${r.key_one_frac != null ? `${physicalKeys ? 'hands' : 'game'}: ${pct(r.key_one_frac)} one${physicalKeys ? '' : `, ${pct(r.key_both_frac)} both`}, ${pct(r.key_none_frac)} none` : '-'}${r.key_a_frac != null ? `, A ${pct(r.key_a_frac)} D ${pct(r.key_d_frac)}, ${pct(r.phys_both_frac)} overlap` : ''}</span></td></tr>`
           : `<tr><td>${i + 1}</td><td>flick</td><td>${(100 * r.on_target).toFixed(1)}%*</td><td>${tgt}</td><td>-</td><td>${num(r.acquire_s, 2)} s to hit, ${num(r.overshoot_deg)}° over, ${r.flick_hits ?? '-'}/${r.flick_targets ?? '-'}</td></tr>`;
       }).join('') + '</table>' +
       '<p class="small">* the flick aim counts the whole round, including the flight to the next target; the hits are the real number.</p>';
@@ -573,17 +573,31 @@ async function showProgress() {
     <p>▲ better than last time, ▼ worse. ${data.mode === 'train' ? 'The level follows your accuracy and starts where you finished last time.' : 'Same paths and body every session, so the numbers compare.'} You can close this tab.</p>`;
 }
 
+function scenarioControlsLegend(key) {
+  const legends = {
+    close: 'Move mouse to keep the crosshair on the moving target · Esc = release cursor.',
+    long: 'Move mouse smoothly to track the distant, slowly strafing target · Esc = release cursor.',
+    flick: 'Snap quickly to each new target and hold steady until the next spawns · Esc = release cursor.',
+    recoil: 'Hold Left click = fire (pull down to counter recoil) · Right click = aim down sights (ADS) · Recenter mouse during reloads · Esc = release cursor.',
+    duel: 'Left click = fire · Right click = aim down sights (ADS) · A/D = strafe (SOCD last-input priority) · C/Ctrl = crouch · Space = jump · Esc = release cursor.',
+  };
+  return `<div class="scen-controls-hint"><strong>Controls:</strong> ${legends[key] || legends.close}</div>`;
+}
+
 function renderStandaloneIntro() {
   const btns = Object.entries(STANDALONE_SCENARIOS).map(([k, s]) =>
     `<button type="button" data-scen="${k}" class="${k === standaloneKey ? 'active' : ''}">${s.label}</button>`
   ).join('');
+  const cm360 = (360 / (DEG_PER_COUNT * standaloneSens)) / 1600 * 2.54;
   show(
-    'Standalone 3D aim-tracking benchmark (pointer lock, 20 s rounds, live horizontal/vertical error traces).' +
+    'Standalone 3D aim-tracking benchmark (Pointer Lock, 20 s rounds, live horizontal/vertical error traces).' +
     `<div class="controls">${btns}</div>` +
+    scenarioControlsLegend(standaloneKey) +
     `<div class="sens-row"><label for="sens">Mouse sensitivity:</label>` +
     `<input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}">` +
-    `<span id="sensVal">${standaloneSens.toFixed(1)}</span></div>` +
-    `<p><b>Click anywhere outside the buttons to start</b> (Esc releases the mouse).</p>${roundSummary()}`
+    `<span id="sensVal">${standaloneSens.toFixed(1)} (~${cm360.toFixed(1)} cm/360° @ 1600 DPI)</span></div>` +
+    `<div><button type="button" id="startRoundBtn" class="start-btn">Start 20s Round</button></div>` +
+    `<p class="small">Esc releases the cursor at any time.</p>${roundSummary()}`
   );
   msg.querySelectorAll('button[data-scen]').forEach(btn => {
     btn.addEventListener('click', e => {
@@ -592,6 +606,13 @@ function renderStandaloneIntro() {
       renderStandaloneIntro();
     });
   });
+  const startBtn = msg.querySelector('#startRoundBtn');
+  if (startBtn) {
+    startBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      cv.click();
+    });
+  }
   const slider = msg.querySelector('#sens');
   if (slider) {
     const stop = e => e.stopPropagation();
@@ -602,7 +623,8 @@ function renderStandaloneIntro() {
       standaloneSens = parseFloat(slider.value);
       scale = standaloneSens;
       const lbl = msg.querySelector('#sensVal');
-      if (lbl) lbl.textContent = standaloneSens.toFixed(1);
+      const cm = (360 / (DEG_PER_COUNT * standaloneSens)) / 1600 * 2.54;
+      if (lbl) lbl.textContent = `${standaloneSens.toFixed(1)} (~${cm.toFixed(1)} cm/360° @ 1600 DPI)`;
     });
   }
 }
@@ -620,6 +642,7 @@ cv.addEventListener('click', async () => {
   } else if (state === 'ready') { state = 'starting'; await post('/go'); hide(); state = 'running'; }
 });
 panel.addEventListener('click', e => {
+  if (standalone) return;
   if (e.target.closest('button, input, label')) return;
   cv.click();
 });

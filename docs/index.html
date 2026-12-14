@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-6xs6pcf83LOdftvhBIFd1ExsUmsnr77LgPHd5U/1e9o='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-hnsVJpZh+T/dZd1wdVirqFOf/hRERcTRMR8Z1EnJq08='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aim Curve Test | wayland-raw-accel 3D Benchmark</title>
 <meta name="description" content="Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).">
@@ -62,7 +62,14 @@
   #panel th { color: var(--dim); font-weight: 500; }
   #panel td:first-child, #panel th:first-child { text-align: left; }
   #panel svg { vertical-align: middle; }
-  .intro-lead { font-size: 14.5px; line-height: 1.5; color: var(--dim); margin: 0 auto 10px; max-width: 610px; }
+  .intro-lead { font-size: 14.5px; line-height: 1.5; color: var(--dim); margin: 0 auto 8px; max-width: 610px; }
+  .scope-note { font-size: 12.5px; line-height: 1.45; color: var(--dim); background: rgba(24, 24, 37, .9); border: 1px solid var(--border); border-left: 3px solid var(--teal); border-radius: 6px; padding: 8px 12px; margin: 0 auto 12px; max-width: 610px; text-align: left; }
+  .scope-note strong { color: var(--fg); }
+  .scope-note code { color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  .scen-controls-hint { margin: 4px auto 10px; padding: 7px 12px; background: rgba(17, 17, 27, .85); border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; color: var(--dim); text-align: left; line-height: 1.45; }
+  .scen-controls-hint strong { color: var(--teal); }
+  .ab-help { font-size: 11.5px; color: var(--dim); line-height: 1.4; }
+  .ab-filter-note { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
   .panel-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; }
   .pill-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #1e1e2e; border: 1px solid var(--border); color: var(--fg) !important; text-decoration: none !important; font: 500 12.5px system-ui, sans-serif; cursor: pointer; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
   .pill-link:hover, .pill-link:focus-visible { border-color: var(--accent); color: var(--accent) !important; background: rgba(235, 160, 172, .10); outline: none; }
@@ -586,7 +593,7 @@
         <div class="lvh-eco-grid">
           <a class="lvh-eco-card" href="https://lennertvhoy.github.io/Lenny_Guides/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Guides</span><span class="lvh-eco-meta">EN &amp; NL</span></span><span class="lvh-eco-card-desc">AI agents, Linux, troubleshooting &amp; teaching</span></a>
           <a class="lvh-eco-card is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Interactive Labs</span><span class="lvh-eco-here">Here</span></span><span class="lvh-eco-card-desc">4 browser-native engineering simulators</span></a>
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/#tools"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Tools</span><span class="lvh-eco-meta">Open Source</span></span><span class="lvh-eco-card-desc">Open-source templates, utilities &amp; StatePort</span></a>
+          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/#tools"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Tools</span><span class="lvh-eco-meta">Local Tools</span></span><span class="lvh-eco-card-desc">Open-source templates, Linux utilities &amp; local tools</span></a>
         </div>
         <div class="lvh-eco-shortcuts">
           <span class="lvh-eco-shortcuts-label">Quick links:</span>
@@ -602,6 +609,7 @@
   <div>
     <h1>Aim Curve Test</h1>
     <p class="intro-lead">Raw mouse acceleration scales cursor sensitivity with physical hand speed, keeping slow micro-adjustments steady while speeding up wide turns. This browser benchmark replays identical 20-second target paths so you can test flat 1:1 sensitivity (Run A) against a custom speed curve (Run B) with repeatable numbers.</p>
+    <p class="scope-note"><strong>Scope &amp; setup:</strong> Runs in any desktop browser (Windows, macOS, Linux) by simulating the curve in JavaScript. Turn off OS or driver mouse acceleration while testing so Run B does not double-accelerate. The companion <code>wayland-raw-accel</code> daemon is Linux/Wayland-only (auto-switching requires Hyprland).</p>
     <div class="panel-links">
       <a class="pill-link" href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">GitHub Repo (wayland-raw-accel)</a>
       <button type="button" class="pill-link" id="openHowItWorks">How It Works (evdev &rarr; uinput)</button>
@@ -648,7 +656,7 @@
     </section>
     <details class="how-it-works" id="howItWorks">
       <summary>
-        <span>How Wayland Raw Mouse Acceleration Works (<code>evdev</code> &rarr; <code>uinput</code>)</span>
+        <span>How Wayland Raw Mouse Acceleration Works (<code>evdev</code> raw input &rarr; <code>uinput</code> virtual mouse)</span>
         <span class="how-caret" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="how-body">
@@ -659,7 +667,7 @@
         <div>
           <h3>Why a userspace <code>evdev</code> &rarr; <code>uinput</code> proxy beats kernel modules and the <code>input</code> group</h3>
           <ul>
-            <li><strong>No out-of-tree kernel maintenance:</strong> Kernel HID drivers break across kernel updates and cannot see which window has focus. A small C daemon (<code>accel-proxy</code>) sits directly below <code>libinput</code>, reads raw events from <code>/dev/input/eventX</code>, scales them, and emits a virtual <code>/dev/uinput</code> clone that every Wayland and XWayland app receives automatically.</li>
+            <li><strong>No out-of-tree kernel maintenance:</strong> Kernel HID drivers break across kernel updates and cannot see which window has focus. A small C daemon (<code>accel-proxy</code>) sits directly below <code>libinput</code>, reads Linux raw input events via <code>evdev</code> (<code>/dev/input/eventX</code>), scales them, and emits a Linux virtual input device via <code>/dev/uinput</code> that every Wayland and XWayland app receives automatically.</li>
             <li><strong>Scoped <code>uaccess</code> permissions (never <code>input</code> group):</strong> Adding your user to the <code>input</code> group gives every process in your session read access to your keyboard. Instead, a targeted udev rule tags only your mouse pointer node (<code>ENV{ID_INPUT_MOUSE}=="1"</code>) and <code>/dev/uinput</code> with <code>TAG+="uaccess"</code>, leaving keyboard and composite wireless dongle endpoints untouched and granting access only to the active seat user.</li>
             <li><strong>Window-aware switching and live reload:</strong> On Hyprland, <code>mode = auto</code> listens to the compositor's active-window event stream so acceleration activates only while a chosen game window is focused and stays flat 1:1 on the desktop. Sending <code>SIGUSR1</code> reloads curve settings without restarting.</li>
           </ul>
@@ -674,10 +682,11 @@ KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"</code></pre>
         </div>
         <div>
           <h3>Curve families in <code>wayland-raw-accel</code></h3>
+          <p>The browser demo above previews the <code>classic</code> curve; the Linux <code>accel-proxy</code> daemon supports all three curve families below.</p>
           <table class="how-table">
             <thead><tr><th>Curve</th><th>Shape</th><th>Typical use</th></tr></thead>
             <tbody>
-              <tr><td><code>classic</code></td><td>Flat <code>base</code> up to <code>offset_cm_s</code>, smooth rise (<code>1 - exp(-x^2)</code>), capped at <code>base * cap</code></td><td>1:1 slow tracking with faster wide turns (previewed live above)</td></tr>
+              <tr><td><code>classic</code></td><td>Flat <code>base</code> up to <code>offset_cm_s</code>, smooth rise (<code>1 - exp(-x^2)</code>), capped at <code>base * cap</code></td><td>1:1 slow tracking with faster wide turns (previewed in this browser demo)</td></tr>
               <tr><td><code>sync</code></td><td>Pivots at <code>sync_cm_s</code> (<code>gain = base</code>), scaling via <code>motivity ^ tanh(...)</code></td><td>Smooth slowdown below and speedup around one anchor speed</td></tr>
               <tr><td><code>table</code></td><td>Monotone cubic Hermite spline through <code>cm/s -&gt; gain</code> knots</td><td>Custom shapes or separate horizontal and vertical tuning</td></tr>
             </tbody>
@@ -685,6 +694,7 @@ KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"</code></pre>
           <pre><code>make build &amp;&amp; make test
 ./accel-proxy --config ~/.config/finals-mouse-accel/config --check
 ./accel-proxy --config ~/.config/finals-mouse-accel/config --print-curve --dpi 1600</code></pre>
+          <p class="small">(The default path <code>~/.config/finals-mouse-accel/config</code> keeps its historical folder name for backwards compatibility, though the proxy works with any game.)</p>
         </div>
         <div>
           <h3>How to read your A/B benchmark numbers</h3>
@@ -890,6 +900,13 @@ function drawLive() {
     const armLabel = abArm === 'B' ? `Run B · Accel (${abLastGain.toFixed(2)}x)` : 'Run A · Baseline (1:1)';
     const rmsNow = Math.sqrt(stats.err_sq / t);
     g.fillText(`${armLabel}   seed ${trial.seed}   RMS ${rmsNow.toFixed(2)}°`, W - 20 * d, 70 * d);
+  }
+  if (SCEN.duel || SCEN.kind === 'recoil') {
+    g.textAlign = 'center'; g.fillStyle = 'rgba(186, 194, 222, .85)'; g.font = `${11.5 * d}px system-ui, sans-serif`;
+    const hudControls = SCEN.duel
+      ? 'LMB fire · RMB aim down sights (ADS) · A/D strafe · C/Ctrl crouch · Space jump · Esc release'
+      : 'Hold LMB fire + pull down · RMB aim down sights (ADS) · Esc release';
+    g.fillText(hudControls, W / 2, 22 * d);
   }
   drawTrace();
 }
@@ -1157,7 +1174,7 @@ function startTrial(res) {
   if (SCEN.kind === 'long') how = 'Keep the dot on the distant, slowly strafing target';
   if (SCEN.kind === 'flick') how = 'Flick to each new target and settle on it';
   if (SCEN.kind === 'recoil') how = `Fire the ${SCEN.weapon} in controlled bursts: hold left mouse to fire and pull down to counter vertical climb. During RELOADING, lift and recenter the mouse while the view holds steady, then reacquire the target`;
-  if (SCEN.duel) how = `<b>Strafe Duel:</b> the target returns fire while strafing. Move with <b>A/D</b> (C or Ctrl to crouch, Space to jump), hold right mouse to ADS, and fire the ${SCEN.weapon} with left mouse. Keep the crosshair on the <b>body</b> while dodging. Movement input: <b>${SCEN.snaptap ? 'SOCD last-input priority' : 'raw A/D'}</b>` +
+  if (SCEN.duel) how = `<b>Strafe Duel:</b> the target returns fire while strafing. Move with <b>A/D</b> (C or Ctrl to crouch, Space to jump), hold right mouse to aim down sights (ADS), and fire the ${SCEN.weapon} with left mouse. Keep the crosshair on the <b>body</b> while dodging. Movement input: <b>${SCEN.snaptap ? 'simultaneous opposing key input (SOCD) last-input priority' : 'raw A/D'}</b>` +
     (SCEN.snaptap
       ? `<br><span class="small">Last-input priority: pressing the opposite strafe key while holding the first switches direction immediately without stopping. An orange crosshair means neither strafe key is held, and the ring marks each direction change.</span>`
       : `<br><span class="small">Raw A/D: holding both A and D at the same time stops sideways movement until one key is released.</span>`) +
@@ -1367,9 +1384,13 @@ async function showProgress() {
     <p>▲ better than last time, ▼ worse. ${data.mode === 'train' ? 'The level follows your accuracy and starts where you finished last time.' : 'Same paths and body every session, so the numbers compare.'} You can close this tab.</p>`;
 }
 
-function buildAbSummary() {
+function buildAbSummary(filterActive = true) {
+  const curSeed = (abSeed >>> 0) || 1;
+  const scoped = filterActive
+    ? sessionRounds.filter(r => r.scenario === standaloneKey && r.seed === curSeed)
+    : sessionRounds;
   const summarize = arm => {
-    const list = sessionRounds.filter(r => r.arm === arm);
+    const list = scoped.filter(r => r.arm === arm);
     if (!list.length) return null;
     const avg = fn => {
       const vals = list.map(fn).filter(v => v != null && Number.isFinite(v));
@@ -1386,7 +1407,12 @@ function buildAbSummary() {
       frame_p99_ms: avg(r => r.frame_time_ms && r.frame_time_ms.p99),
     };
   };
-  return { A_baseline: summarize('A'), B_accel: summarize('B') };
+  return {
+    A_baseline: summarize('A'),
+    B_accel: summarize('B'),
+    matched_count: scoped.length,
+    other_count: sessionRounds.length - scoped.length,
+  };
 }
 
 function downloadBlob(filename, text, mime) {
@@ -1493,10 +1519,12 @@ function curvePreviewHtml() {
 }
 
 function abPanelHtml() {
-  const summary = buildAbSummary();
+  const summary = buildAbSummary(true);
   const hasRounds = sessionRounds.length > 0;
+  const curSeed = (abSeed >>> 0) || 1;
+  const curLabel = (STANDALONE_SCENARIOS[standaloneKey] || DEFAULT_SCEN).label;
   let tableHtml = '';
-  if (hasRounds) {
+  if (summary.matched_count > 0) {
     const rowFor = (label, cls, s) => s
       ? `<tr><td><span class="ab-pill ${cls}">${label}</span> (n=${s.n})</td>` +
         `<td>${num(s.rms_err_deg, 2)}°</td>` +
@@ -1510,6 +1538,9 @@ function abPanelHtml() {
       rowFor('B · Accel', 'arm-b', summary.B_accel) +
       `</tbody></table>`;
   }
+  const filterNote = summary.other_count > 0
+    ? `<div class="ab-filter-note">Comparing <code>${summary.matched_count}</code> trial${summary.matched_count === 1 ? '' : 's'} for <b>${curLabel}</b> (seed <code>${curSeed}</code>). <code>${summary.other_count}</code> earlier trial${summary.other_count === 1 ? '' : 's'} from other scenarios or seeds stay in your JSON/CSV export but are excluded from this average.</div>`
+    : '';
   return `<div class="ab-panel" id="abPanel">` +
     `<div class="ab-header"><span class="ab-title">Seeded A/B Trial Mode (Deterministic Paths)</span>` +
     `<span>Recorded: <code>${sessionRounds.length}</code> trial${sessionRounds.length === 1 ? '' : 's'}</span></div>` +
@@ -1519,22 +1550,41 @@ function abPanelHtml() {
     `<label><input type="checkbox" id="autoAlt" ${abAutoAlternate ? 'checked' : ''}> Auto-alternate A ↔ B</label>` +
     `</div>` +
     `<div class="ab-row">` +
-    `<label for="seedInput">Seed: <input id="seedInput" type="number" min="1" max="4294967295" step="1" value="${(abSeed >>> 0) || 1}"></label>` +
+    `<label for="seedInput">Seed: <input id="seedInput" type="number" min="1" max="4294967295" step="1" value="${curSeed}"></label>` +
     `<button type="button" id="newSeed">Randomize Seed</button>` +
     `<label for="cfgDpi">DPI: <input id="cfgDpi" class="tiny" type="number" min="100" max="32000" step="100" value="${abAccelCfg.dpi}"></label>` +
     `<label for="cfgOffset">Offset: <input id="cfgOffset" class="tiny" type="number" min="0" max="200" step="1" value="${abAccelCfg.offset_cm_s}"> cm/s</label>` +
     `<label for="cfgRamp" title="Acceleration width: smaller values accelerate faster after the offset">Accel ramp: <input id="cfgRamp" class="tiny" type="number" min="5" max="200" step="1" value="${abAccelCfg.ramp_cm_s}"> cm/s</label>` +
     `<label for="cfgCap">Cap: <input id="cfgCap" class="tiny" type="number" min="1" max="4" step="0.05" value="${abAccelCfg.cap}">x</label>` +
     `</div>` +
+    `<div class="ab-help">Offset = hand speed where boost begins &middot; Ramp = how gradually it rises &middot; Cap = max multiplier &middot; Set DPI to match your mouse.</div>` +
     curvePreviewHtml() +
     `<div class="ab-row">` +
-    `<button type="button" id="exportJson">Export Trial JSON</button>` +
+    `<button type="button" id="exportJson" ${hasRounds ? '' : 'disabled'}>Export Trial JSON</button>` +
     `<button type="button" id="exportCsv" ${hasRounds ? '' : 'disabled'}>Export Trial CSV</button>` +
     `<button type="button" id="resetTrials" ${hasRounds ? '' : 'disabled'}>Clear Trials</button>` +
     `<span>Same seed replays identical target motion for A vs B.</span>` +
     `</div>` +
     tableHtml +
+    filterNote +
     `</div>`;
+}
+
+function scenarioControlsLegend(key) {
+  const legends = {
+    close: 'Move mouse to keep the crosshair on the moving target · Esc = release cursor.',
+    long: 'Move mouse smoothly to track the distant, slowly strafing target · Esc = release cursor.',
+    flick: 'Snap quickly to each new target and hold steady until the next spawns · Esc = release cursor.',
+    recoil: 'Hold Left click = fire (pull down to counter recoil) · Right click = aim down sights (ADS) · Recenter mouse during reloads · Esc = release cursor.',
+    duel: 'Left click = fire · Right click = aim down sights (ADS) · A/D = strafe (SOCD simultaneous opposing key input, last-input priority) · C/Ctrl = crouch · Space = jump · Esc = release cursor.',
+  };
+  return `<div class="scen-controls-hint" id="scenControlsHint"><strong>Controls:</strong> ${legends[key] || legends.close}</div>`;
+}
+
+function sensDisplayText(sens) {
+  const degPerCount = DEG_PER_COUNT * sens;
+  const cm360 = (360 / degPerCount) / Math.max(100, abAccelCfg.dpi) * 2.54;
+  return `${sens.toFixed(1)} (${cm360.toFixed(1)} cm/360°)`;
 }
 
 function scenarioMathHtml(key, sens) {
@@ -1559,6 +1609,8 @@ function refreshLivePreview() {
   if (prev) prev.outerHTML = curvePreviewHtml();
   const readout = msg.querySelector('#mathReadout');
   if (readout) readout.outerHTML = scenarioMathHtml(standaloneKey, standaloneSens);
+  const lbl = msg.querySelector('#sensVal');
+  if (lbl) lbl.textContent = sensDisplayText(standaloneSens);
 }
 
 function renderStandaloneIntro() {
@@ -1573,13 +1625,14 @@ function renderStandaloneIntro() {
   const startPrompt = touchOnly
     ? `<p class="small">Open this page on a desktop browser with a mouse to run live 20 s Pointer Lock rounds.</p>`
     : `<div class="start-row"><button type="button" id="startRoundBtn" class="start-btn">Start 20s Round (${armTag})</button>` +
-      `<span class="small">Seed ${(abSeed >>> 0) || 1} &middot; Press Esc anytime to release the cursor, or click outside the controls to start.</span></div>`;
+      `<span class="small">Seed ${(abSeed >>> 0) || 1} &middot; Press Esc anytime to release the cursor.</span></div>`;
   show(
     mobileNotice +
     `<div class="controls">${btns}</div>` +
+    scenarioControlsLegend(standaloneKey) +
     `<div class="sens-row"><label for="sens">Base sensitivity:</label>` +
     `<input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}">` +
-    `<span id="sensVal">${standaloneSens.toFixed(1)}</span></div>` +
+    `<span id="sensVal">${sensDisplayText(standaloneSens)}</span></div>` +
     startPrompt +
     abPanelHtml() +
     scenarioMathHtml(standaloneKey, standaloneSens) +
@@ -1615,8 +1668,6 @@ function renderStandaloneIntro() {
       e.stopPropagation();
       standaloneSens = parseFloat(slider.value);
       scale = standaloneSens;
-      const lbl = msg.querySelector('#sensVal');
-      if (lbl) lbl.textContent = standaloneSens.toFixed(1);
       refreshLivePreview();
     });
   }
@@ -1685,10 +1736,6 @@ async function launchRound() {
 }
 
 cv.addEventListener('click', launchRound);
-panel.addEventListener('click', e => {
-  if (e.target.closest('button, input, select, label, a, nav, details, summary, audio, #audio-guide, .audio-guide, .mobile-banner, .math-readout, .ab-panel, .how-it-works, .panel-links, .intro-lead')) return;
-  launchRound();
-});
 
 (function initAudioGuide() {
   const audio = document.getElementById('audioGuideEl');

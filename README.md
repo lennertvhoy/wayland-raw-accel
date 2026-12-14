@@ -1,14 +1,16 @@
 # wayland-raw-accel
 
-Raw mouse acceleration scales cursor sensitivity with physical hand speed, keeping slow micro-adjustments steady while speeding up wide turns across the mousepad. Under Wayland and XWayland, games that lock the pointer via `zwp_relative_pointer_v1` and `zwp_pointer_constraints_v1` read unaccelerated deltas straight from `libinput`, bypassing compositor acceleration settings.
+Raw mouse acceleration scales cursor sensitivity with physical hand speed, keeping slow micro-adjustments steady while speeding up wide turns across the mousepad. Under Wayland and XWayland, games that lock the pointer read unaccelerated relative deltas straight from `libinput`, bypassing desktop compositor acceleration settings.
 
-`wayland-raw-accel` solves this in userspace with a zero-dependency C `evdev` to `uinput` proxy, paired with a control CLI, an offline aim/workspace model, a multi-monitor cursor guard, and a playable 3D Canvas aim-tracking benchmark.
+`wayland-raw-accel` solves this on Linux in userspace with a zero-dependency C proxy that reads raw input events (`evdev`) and emits a virtual mouse (`uinput`), paired with a control CLI, an offline aim/workspace model, a multi-monitor cursor guard, and a playable 3D Canvas aim-tracking benchmark.
 
-**Playable 3D aim benchmark (GitHub Pages):** [lennertvhoy.github.io/wayland-raw-accel](https://lennertvhoy.github.io/wayland-raw-accel/) (`docs/index.html`, runs standalone in any browser with Pointer Lock)
+**Playable 3D aim benchmark (GitHub Pages):** [lennertvhoy.github.io/wayland-raw-accel](https://lennertvhoy.github.io/wayland-raw-accel/) (`docs/index.html`, runs in any desktop browser on Windows, macOS, or Linux with Pointer Lock; turn off OS or driver mouse acceleration while testing so Run B does not double-accelerate)
 
 ## Why Wayland needs a sub-compositor proxy
 
-Out-of-tree kernel modules (`leetmouse` or custom HID drivers) break across kernel upgrades and have no way to disable acceleration when you alt-tab out of a game.
+Out-of-tree kernel modules (such as `leetmouse`, an out-of-tree Linux mouse-acceleration kernel driver, or custom HID drivers) break across kernel upgrades and have no way to disable acceleration when you alt-tab out of a game.
+
+*Technical note:* Wayland games lock the pointer via the `zwp_relative_pointer_v1` and `zwp_pointer_constraints_v1` protocols (or XWayland raw input), receiving raw `libinput` deltas without desktop scaling.
 
 `accel-proxy` runs as a zero-dependency C daemon directly below `libinput`:
 
@@ -31,10 +33,10 @@ flowchart LR
 
 ## Playable 3D Canvas Aim Benchmark
 
-Open the [live GitHub Pages benchmark](https://lennertvhoy.github.io/wayland-raw-accel/) (built directly from [`docs/index.html`](docs/index.html)) or open `tracktest.html?standalone` locally in any modern browser with Pointer Lock support.
+Open the [live GitHub Pages benchmark](https://lennertvhoy.github.io/wayland-raw-accel/) (built directly from [`docs/index.html`](docs/index.html), with live seeded A/B `classic` curve simulation and an audio walkthrough) or open `tracktest.html?standalone` locally in any modern desktop browser with Pointer Lock support.
 
 - **Five 20-second scenarios:** Close Tracking, Long-Range Tracking, Flicks, Recoil Control, and Strafe Duel (with strafing, crouch/jump movement, and live horizontal/vertical error traces).
-- **Sensitivity control:** adjust effective sensitivity in-page for standalone runs, or pair with the local CLI for blind curve comparison.
+- **Sensitivity control:** adjust effective sensitivity (`cm/360°`) in-page for standalone runs, or pair `tracktest.html` with the local CLI for blind curve comparison.
 - **Blind paired A/B curve testing:** `finals-accel tracktest` serves the page locally, randomizes A/B trial order, hot-reloads `accel-proxy` between rounds, and summarizes paired results:
 
 ```bash
@@ -45,9 +47,9 @@ Open the [live GitHub Pages benchmark](https://lennertvhoy.github.io/wayland-raw
 
 All curves evaluate physical hand speed (`cm/s`) with a time-weighted exponential moving average (`window_ms`). Choose `classic` for flat slow tracking with a capped speedup on fast turns, `sync` for a smooth S-curve around one anchor speed, or `table` for an arbitrary custom shape:
 
-- **`classic`:** flat `base` gain up to `offset_cm_s`, smooth zero-slope knee (`1 - exp(-x^2)`), saturating at `base * cap`.
-- **`sync`:** Raw Accel Synchronous/motivity family pivoting around `sync_cm_s`: `gain(v) = base * motivity ^ tanh(gamma * ln(v / sync_cm_s) / (2 * smooth))`.
-- **`table`:** arbitrary `point = <cm/s> <gain>` knots interpolated with a monotone cubic Hermite spline (Fritsch-Carlson / Butland) in `ln(speed)` with flat tails.
+- **`classic`:** flat `base` gain up to `offset_cm_s`, smooth zero-slope knee (`1 - exp(-x^2)`), saturating at `base * cap` (previewed live in the browser benchmark).
+- **`sync`:** Raw Accel Synchronous curve pivoting around `sync_cm_s`, where `motivity` sets the maximum speedup/slowdown ratio around that anchor speed: `gain(v) = base * motivity ^ tanh(gamma * ln(v / sync_cm_s) / (2 * smooth))`.
+- **`table`:** arbitrary `point = <cm/s> <gain>` knots joined with monotone cubic interpolation (Fritsch-Carlson / Butland Hermite spline, which transitions smoothly without overshooting between knots) in `ln(speed)` with flat tails.
 - **Directional shaping:** optional sideways-only spline (`x_point`), independent per-direction boosts (`x_left_boost`, `x_right_boost`, `y_boost`, `y_up_boost`), and vertical decoupling (`y_follow`, `y_down_follow`).
 
 The CLI retains its historical `finals-accel` command name so existing systemd units, scripts, and configs keep working without breaking changes, even though the proxy itself is game-agnostic.
