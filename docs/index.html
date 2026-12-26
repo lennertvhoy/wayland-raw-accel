@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-gDkPwtuQV49YThhvMsR4jf2OTmIGY7aYLzessHag1K4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-FXP0wmrwIzz7yHX9qUEOBdUXyVtAuIT84XJHpf96gsI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aim Curve Test | wayland-raw-accel 3D Benchmark</title>
 <meta name="description" content="Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).">
@@ -318,10 +318,10 @@
 <main id="panel" tabindex="-1">
   <div>
     <h1>Test your mouse acceleration</h1>
-    <p class="intro-lead">Track a moving target for 20 seconds. Run A uses a fixed sensitivity. Run B increases sensitivity as you move the mouse faster. Keep the same seed to repeat the target’s path and compare how long you stay on target.</p>
-    <p class="scope-note">On Windows, macOS or Linux, turn off system and driver acceleration so the curve applies only once. <span class="desktop-hint">Use a desktop browser that can capture your mouse (Pointer Lock). Press Esc to release it.</span></p>
+    <p class="intro-lead">Can you turn faster and still track a moving target? Try a matched pair. Track for 20 seconds with fixed sensitivity (A), then repeat with a speed boost (B). Keep the scenario, seed (path number), base sensitivity and mouse resolution (DPI, counts per inch) fixed.</p>
+    <p class="scope-note">This optional experiment runs in your browser without installing the Linux tool. <span class="desktop-hint">Use a mouse and a desktop browser on Windows, macOS or Linux. Pointer Lock captures your mouse until you press Esc.</span> Turn off system and driver acceleration to avoid applying two curves. If the browser falls back to ordinary movement, system scaling may still affect both runs. Compare only runs with the same input mode.</p>
     <div class="panel-links">
-      <button type="button" id="openHowItWorks">How acceleration works on Linux</button>
+      <button type="button" id="openHowItWorks">Read the scores and see how Linux acceleration works</button>
       <a href="#audio-guide">Listen to the explanation</a>
     </div>
     <div id="msg">Loading…</div>
@@ -330,6 +330,8 @@
         <span class="audio-guide-title">Audio Explainer <span class="audio-guide-badge">3:02 &middot; 3 chapters</span></span>
         <span class="audio-guide-meta" id="audioResumeNote">Spoken overview &middot; English</span>
       </div>
+      <p><strong>Try a pair before listening.</strong> Use Close Tracking on one seed for A and B. If B feels worse, check the timing of both rounds before changing the cap.</p>
+      <p><strong>Corrections at 0:00 and 2:02.</strong> Pointer Lock alone does not guarantee raw movement. The recording calls horizontal crossings “overshoots”. A seed repeats the starting conditions, but frame timing and player actions can alter the path. A moving target can pass a still crosshair. Alternating helps balance practice, and timing can flag stutter, but neither proves why a score changed.</p>
       <audio id="audioGuideEl" controls preload="none" src="assets/wayland-raw-accel-audio.mp3">
         Your browser does not support HTML audio playback.
       </audio>
@@ -343,11 +345,13 @@
         <button type="button" class="audio-ch-btn" data-start="40.92"><span class="audio-ch-time">0:41</span>Safe evdev to uinput proxy &amp; uaccess security</button>
         <button type="button" class="audio-ch-btn" data-start="122.39"><span class="audio-ch-time">2:02</span>How to interpret your A/B benchmark scores</button>
       </div>
+      <p>Suppose B spends less time on target and its p99 frame time (the slow end of the range) is 70 milliseconds, against 18 for A. Would you lower the cap? Repeat both runs with steadier timing, starting with B. A single poor run cannot settle the comparison.</p>
       <details class="audio-transcript">
         <summary>
           <span>Full Spoken Transcript</span>
           <span class="how-caret" aria-hidden="true">&#9662;</span>
         </summary>
+        <p><strong>Transcript correction.</strong> Mouse capture can use adjusted input. At 2:02, read “overshoots” as horizontal crossings. Target movement can cause one. Repeating pairs reduces order bias without eliminating it. Frame times alone cannot identify the cause of a miss.</p>
         <div class="audio-transcript-body">
           <div>
             <h4>0:00 · Why Wayland games ignore compositor mouse curves</h4>
@@ -366,20 +370,31 @@
     </section>
     <details class="how-it-works" id="howItWorks">
       <summary>
-        <span>How Wayland Raw Mouse Acceleration Works (<code>evdev</code> raw input &rarr; <code>uinput</code> virtual mouse)</span>
+        <span>How to compare scores and how mouse acceleration works on Linux</span>
         <span class="how-caret" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="how-body">
         <div>
-          <h3>Why Wayland games ignore desktop mouse acceleration</h3>
-          <p>The browser test runs on its own. The companion program, <code>wayland-raw-accel</code>, runs on Linux desktops using the Wayland display protocol. Automatic switching between games and the desktop requires Hyprland.</p>
-          <p>Wayland compositors apply pointer acceleration only to normal desktop cursor movement. Games that lock the mouse (using Wayland's <code>zwp_relative_pointer_v1</code> and <code>zwp_pointer_constraints_v1</code> protocols, or XWayland raw input) read unaccelerated relative deltas straight from <code>libinput</code>, bypassing desktop settings.</p>
+          <h3>Compare like with like</h3>
+          <p>Warm up first. Export any rounds you want to keep before clearing practice trials. Run three to five pairs on one seed. Try A then B, B then A, A then B. Auto-alternate switches after every round, so use the Run buttons to choose the first setting of each pair. Practice can favour the later run.</p>
+          <ul>
+            <li><strong>On Target</strong> is the percentage of time inside the target. <strong>RMS error</strong> (root mean square) measures distance from the centre in degrees. Lower is better. One second 10° off and nine seconds dead on gives 3.16° RMS, against 1° for ten seconds 1° off. Both average 1° of absolute error. Practise recovering from large slips in the first case and smooth tracking in the second.</li>
+            <li><strong>Horizontal crossings</strong> count switches from outside one side of the target to outside the other, ignoring height. Hold still in Close Tracking. When the target moves from entirely left of you to entirely right, that counts once. Check the horizontal trace for a swing after your own turn before blaming the curve. The export keeps the name <code>overshoot_count</code>.</li>
+            <li><strong>Acquire</strong> averages seconds to first contact and recovery after losing the target. In Flicks it averages completed attempts, counting a timeout as 1.6 seconds. The separate <code>overshoot_deg</code> measures how far outside the target you drifted after contact, averaged over hits.</li>
+            <li><strong>Frame times</strong> show milliseconds between frames. Half the recorded intervals are at or below p50, 95% at or below p95 and 99% at or below p99. The table averages each percentile across rounds. Inspect individual trials for spikes. Gaps of half a second or more are omitted.</li>
+          </ul>
+          <p>Export the full session as comma-separated values (CSV) or structured records (JSON). Compare each pair before using the averages. Check <code>accel_cap</code>, <code>sens_scale</code>, <code>unadjustedMovement</code> and the frame times in the CSV. A false input flag means ordinary or unconfirmed movement. Repeat on a different seed, then try Flicks. If B reaches new targets sooner but loses time on target in Close Tracking, choose for the task you play most. If the better setting changes from pair to pair, report no clear preference.</p>
         </div>
         <div>
-          <h3>Why a userspace <code>evdev</code> &rarr; <code>uinput</code> proxy beats kernel modules and the <code>input</code> group</h3>
+          <h3>Why some Wayland games ignore desktop mouse acceleration</h3>
+          <p>The browser test runs on its own. The companion program, <code>wayland-raw-accel</code>, runs on Linux desktops using the Wayland display protocol. Automatic switching between games and the desktop requires Hyprland.</p>
+          <p>A game can request unaccelerated movement through Wayland’s <code>zwp_relative_pointer_v1</code> protocol while locking the pointer with <code>zwp_pointer_constraints_v1</code>. Games using XWayland raw input can also bypass desktop settings. A browser may instead deliver adjusted movement.</p>
+        </div>
+        <div>
+          <h3>How the Linux proxy reads and sends movement</h3>
           <ul>
-            <li><strong>No out-of-tree kernel maintenance:</strong> Kernel HID drivers break across kernel updates and cannot see which window has focus. A small C daemon (<code>accel-proxy</code>) sits directly below <code>libinput</code>, reads Linux raw input events via <code>evdev</code> (<code>/dev/input/eventX</code>), scales them, and emits a Linux virtual input device via <code>/dev/uinput</code> that every Wayland and XWayland app receives automatically.</li>
-            <li><strong>Scoped <code>uaccess</code> permissions (never <code>input</code> group):</strong> Adding your user to the <code>input</code> group gives every process in your session read access to your keyboard. Instead, a targeted udev rule tags only your mouse pointer node (<code>ENV{ID_INPUT_MOUSE}=="1"</code>) and <code>/dev/uinput</code> with <code>TAG+="uaccess"</code>, leaving keyboard and composite wireless dongle endpoints untouched and granting access only to the active seat user.</li>
+            <li><strong>No out-of-tree kernel maintenance:</strong> External mouse drivers may need rebuilding after kernel updates and lack desktop focus information. A small C daemon (<code>accel-proxy</code>) sits directly below <code>libinput</code>, reads Linux raw input events via <code>evdev</code> (<code>/dev/input/eventX</code>), scales them, and emits a Linux virtual input device via <code>/dev/uinput</code> that Wayland and XWayland applications can use.</li>
+            <li><strong>Scoped <code>uaccess</code> permissions (never <code>input</code> group):</strong> Adding your user to the <code>input</code> group gives every process in your session read access to your keyboard. Instead, a targeted udev rule tags only your mouse pointer node (<code>ENV{ID_INPUT_MOUSE}=="1"</code>) and <code>/dev/uinput</code> with <code>TAG+="uaccess"</code>, so the active user can read the matching pointer without granting access to separate keyboard nodes. Write access to <code>/dev/uinput</code> lets programs running as that user create virtual input devices.</li>
             <li><strong>Window-aware switching and live reload:</strong> On Hyprland, <code>mode = auto</code> listens to the compositor's active-window event stream so acceleration activates only while a chosen game window is focused and stays flat 1:1 on the desktop. Sending <code>SIGUSR1</code> reloads curve settings without restarting.</li>
           </ul>
           <pre><code># /etc/udev/rules.d/72-wayland-raw-accel.rules (replace VVVV and MMMM with lsusb hex IDs)
@@ -389,11 +404,11 @@ KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"</code></pre>
         <div>
           <h3>Physical hand speed, sub-count carry, and fail-safe recovery</h3>
           <p>Raw counts depend on hardware DPI, so <code>accel-proxy</code> converts motion to physical hand speed in <code>cm/s</code> using your calibrated DPI and a time-weighted exponential moving average (<code>window_ms</code>). Fractional remainders (<code>rx</code>, <code>ry</code>) carry into the next frame so slow micro-adjustments never disappear into integer rounding.</p>
-          <p>Because the exclusive <code>EVIOCGRAB</code> lock and the virtual <code>/dev/uinput</code> device are bound to open file descriptors, stopping or crashing the daemon makes the Linux kernel release the grab immediately and hand your physical mouse back to <code>libinput</code> on the next frame. You never lose cursor control.</p>
+          <p>Because the exclusive <code>EVIOCGRAB</code> lock and the virtual <code>/dev/uinput</code> device are bound to open file descriptors, stopping or crashing the daemon makes the Linux kernel release the grab immediately and hand your physical mouse back to <code>libinput</code> on the next frame. This recovery depends on the process actually closing those devices.</p>
         </div>
         <div>
           <h3>Curve families in <code>wayland-raw-accel</code></h3>
-          <p>The browser demo above previews the <code>classic</code> curve; the Linux <code>accel-proxy</code> daemon supports all three curve families below.</p>
+          <p>The browser demo above previews the <code>classic</code> curve. The Linux <code>accel-proxy</code> daemon supports all three curve families below.</p>
           <div class="how-table-wrap">
           <table class="how-table">
             <thead><tr><th>Curve</th><th>Shape</th><th>Typical use</th></tr></thead>
@@ -404,21 +419,16 @@ KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"</code></pre>
             </tbody>
           </table>
           </div>
-          <pre><code>make build &amp;&amp; make test
-./accel-proxy --config ~/.config/finals-mouse-accel/config --check
-./accel-proxy --config ~/.config/finals-mouse-accel/config --print-curve --dpi 1600</code></pre>
+          <p>To inspect the Linux defaults offline, start in a new directory with Git, Make, GCC, Linux development headers and Python 3.10 or later. On Debian 12 or Ubuntu 24.04 you can get the tools with the first command. The two gain columns should agree through 30 cm/s and read 1.3161 and 1.5057 at 70 cm/s. Only the classic cap changes.</p>
+          <pre><code>sudo apt install git build-essential linux-libc-dev python3
+git clone https://github.com/lennertvhoy/wayland-raw-accel.git
+cd wayland-raw-accel
+make build &amp;&amp; make test
+./accel-proxy --config config.default --check
+./accel-proxy --config config.default --print-curve --dpi 1600
+sed 's/^cap = 1[.]5$/cap = 1.8/' config.default | ./accel-proxy --config /dev/stdin --print-curve --dpi 1600</code></pre>
+          <p>The <a href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">Linux project on GitHub</a> includes the C source, device permission template and instructions for a blind comparison with a calibrated mouse.</p>
           <p class="small">(The default path <code>~/.config/finals-mouse-accel/config</code> keeps its historical folder name for backwards compatibility, though the proxy works with any game.)</p>
-        </div>
-        <div>
-          <h3>How to read your A/B benchmark numbers</h3>
-          <ul>
-            <li><strong>RMS Err (&deg;):</strong> Root-mean-square angular distance from target center across the 20-second round. Lower is tighter tracking, and big misses weigh more heavily than small wobble.</li>
-            <li><strong>On Target (%):</strong> Share of the round your crosshair stayed inside the target radius or hitbox. Higher is better.</li>
-            <li><strong>Overshoots:</strong> Number of times your crosshair crossed past the target from one side to the other. Rising overshoots on Run B usually mean the cap is too high or the ramp is too steep.</li>
-            <li><strong>Acquire (s):</strong> Average time to bring the crosshair onto a new target or recover after drifting off.</li>
-            <li><strong>Frame p50 / p95 / p99 (ms):</strong> Render timing diagnostics so you can tell whether a bad round came from browser stutter instead of the curve.</li>
-          </ul>
-          <p>Run 3 to 5 alternating A/B pairs on the same seed before comparing averages, then export CSV or JSON to inspect every trial. Full C source, udev templates, and local blind-testing CLI live in the <a href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">wayland-raw-accel GitHub repository</a>.</p>
         </div>
       </div>
     </details>
@@ -478,6 +488,14 @@ const num = (v, d = 1) => (v == null || Number.isNaN(v) ? '-' : v.toFixed(d));  
 const KEYMAP = { KeyA: 'a', KeyD: 'd', KeyC: 'crouch', ControlLeft: 'crouch', Space: 'jump' };
 
 if (openHowBtn && howItWorksEl) {
+  const openGuide = () => {
+    if (location.hash === '#howItWorks') howItWorksEl.open = true;
+  };
+  openGuide();
+  msg.addEventListener('click', e => {
+    if (e.target.closest('a[href="#howItWorks"]')) howItWorksEl.open = true;
+  });
+  window.addEventListener('hashchange', openGuide);
   openHowBtn.addEventListener('click', e => {
     e.stopPropagation();
     howItWorksEl.open = true;
@@ -718,9 +736,15 @@ function isTouchOrNoPointerLock() {
 }
 
 async function lock() {
-  if (typeof cv.requestPointerLock !== 'function') return;
-  try { await cv.requestPointerLock({ unadjustedMovement: true }); unadjustedLock = true; }
-  catch (e) { unadjustedLock = false; await cv.requestPointerLock(); }
+  unadjustedLock = false;
+  try {
+    const request = cv.requestPointerLock({ unadjustedMovement: true });
+    await request;
+    // Older implementations can ignore the option and return void.
+    unadjustedLock = !!request && typeof request.then === 'function';
+  } catch (e) {
+    await cv.requestPointerLock();
+  }
 }
 
 // Continuous-time exponential moving average of physical mouse speed (counts/ms -> cm/s).
@@ -915,11 +939,13 @@ function roundSummary() {
     if (r.acquire_s != null) bits.push(`flick ${num(r.acquire_s, 2)} s, ${r.flick_hits ?? '-'}/${r.flick_targets ?? '-'}`);
     return bits.join(' · ');
   };
-  const done = sessionRounds;
-  const mean = key => done.length ? done.reduce((a, r) => a + (r[key] || 0), 0) / done.length : null;
-  const parts = [`<br><span class="small"><b>Last round:</b> ${one(lastRound)}`];
+  const done = standalone ? sessionRounds.filter(r => r.arm === lastRound.arm && matchesSettings(r)) : sessionRounds;
+  const mean = key => done.length && done.every(r => Number.isFinite(r[key]))
+    ? done.reduce((a, r) => a + r[key], 0) / done.length : null;
+  const label = standalone ? ` · ${lastRound.arm} · ${STANDALONE_SCENARIOS[lastRound.scenario].label} · seed ${lastRound.seed} · cap ${lastRound.accel_config.cap}×` : '';
+  const parts = [`<br><span class="small"><b>Last round${label}</b> · ${one(lastRound)}</span>`];
   if (done.length > 1) {
-    parts.push(`<br><span class="small"><b>So far (${done.length} rounds):</b> on ${pct(mean('on_target'))}, ` +
+    parts.push(`<br><span class="small"><b>So far (${done.length} rounds${standalone ? ' · ' + lastRound.arm + ' at current settings' : ''}):</b> on ${pct(mean('on_target'))}, ` +
                `${mean('hit_on_me') != null ? `${pct(mean('hit_on_me'))} hit on you, ` : ''}` +
                `${mean('changes_per_s') != null ? `${num(mean('changes_per_s'))} ch/s, ` : ''}` +
                `err h ${num(mean('err_h_deg'))}° v ${num(mean('err_v_deg'))}°</span>`);
@@ -967,9 +993,7 @@ async function finishTrial() {
     first_acquire_s: stats.first_acquire_s,
     frame_time_ms: framePct,
     sens_scale: scale,
-    accel_config: (standalone && (trial.arm || abArm) === 'B')
-      ? { ...abAccelCfg }
-      : { curve: 'flat', base: 1.0, dpi: abAccelCfg.dpi, offset_cm_s: 0, ramp_cm_s: 0, cap: 1.0, window_ms: 0 },
+    accel_config: trialConfig(standalone ? trial.arm : 'A'),
     browser: {
       userAgent: navigator.userAgent,
       devicePixelRatio: window.devicePixelRatio || 1,
@@ -1101,11 +1125,20 @@ async function showProgress() {
     <p>▲ better than last time, ▼ worse. ${data.mode === 'train' ? 'The level follows your accuracy and starts where you finished last time.' : 'Same paths and body every session, so the numbers compare.'} You can close this tab.</p>`;
 }
 
-function buildAbSummary(filterActive = true) {
-  const curSeed = (abSeed >>> 0) || 1;
-  const scoped = filterActive
-    ? sessionRounds.filter(r => r.scenario === standaloneKey && r.seed === curSeed)
-    : sessionRounds;
+function trialConfig(arm) {
+  return arm === 'B' ? { ...abAccelCfg }
+    : { curve: 'flat', base: 1.0, dpi: abAccelCfg.dpi, offset_cm_s: 0, ramp_cm_s: 0, cap: 1.0, window_ms: 0 };
+}
+
+function matchesSettings(r) {
+  const expected = trialConfig(r.arm);
+  return r.scenario === standaloneKey && r.seed === ((abSeed >>> 0) || 1) &&
+    r.sens_scale === standaloneSens && r.browser.unadjustedMovement === unadjustedLock &&
+    Object.keys(expected).every(key => r.accel_config[key] === expected[key]);
+}
+
+function buildAbSummary() {
+  const scoped = sessionRounds.filter(matchesSettings);
   const summarize = arm => {
     const list = scoped.filter(r => r.arm === arm);
     if (!list.length) return null;
@@ -1148,6 +1181,7 @@ function exportTrialsJson() {
     seed: (abSeed >>> 0) || 1,
     scenario: standaloneKey,
     declared_accel_config: { ...abAccelCfg },
+    sens_scale: standaloneSens,
     browser: {
       userAgent: navigator.userAgent,
       devicePixelRatio: window.devicePixelRatio || 1,
@@ -1233,35 +1267,41 @@ function curvePreviewHtml() {
     `<polygon points="${areaPts}" fill="rgba(235, 160, 172, 0.14)"/>` +
     `<polyline fill="none" stroke="#eba0ac" stroke-width="2.3" stroke-linejoin="round" points="${pts.join(' ')}"/>` +
     `</svg>` +
-    `<div class="curve-caption">At <code>${dpi} DPI</code>: offset <code>${offset} cm/s</code> = <code>${offsetCountsMs.toFixed(1)} counts/ms</code> &middot; at <code>${probeSpeed} cm/s</code> gain = <code>${probeGain.toFixed(2)}x</code> &middot; <code>${cm360Base.toFixed(1)}</code> to <code>${cm360Cap.toFixed(1)} cm/360&deg;</code></div>` +
+    (cap === 1 ? '<div class="curve-caption"><strong>Both curves are flat.</strong> Raise the cap above 1 to test a speed boost.</div>' : '') +
+    `<div class="curve-caption">At <code>${dpi} DPI</code> the offset is <code>${offset} cm/s</code> = <code>${offsetCountsMs.toFixed(1)} counts/ms</code> &middot; at <code>${probeSpeed} cm/s</code> gain = <code>${probeGain.toFixed(2)}x</code> &middot; <code>${cm360Base.toFixed(1)}</code> to <code>${cm360Cap.toFixed(1)} cm/360&deg;</code></div>` +
     `</div>`;
 }
 
-function abPanelHtml() {
-  const summary = buildAbSummary(true);
-  const hasRounds = sessionRounds.length > 0;
+function resultsHtml() {
+  const summary = buildAbSummary();
   const curSeed = (abSeed >>> 0) || 1;
   const curLabel = (STANDALONE_SCENARIOS[standaloneKey] || DEFAULT_SCEN).label;
-  let tableHtml = '';
-  if (summary.matched_count > 0) {
-    const rowFor = (label, cls, s) => s
-      ? `<tr><td><span class="ab-pill ${cls}">${label}</span> (n=${s.n})</td>` +
-        `<td>${num(s.rms_err_deg, 2)}°</td>` +
-        `<td>${s.on_target != null ? (100 * s.on_target).toFixed(1) + '%' : '-'}</td>` +
-        `<td>${num(s.overshoot_count, 1)}</td>` +
-        `<td>${num(s.acquire_s, 2)} s</td>` +
-        `<td>${num(s.frame_p50_ms, 1)} / ${num(s.frame_p95_ms, 1)} / ${num(s.frame_p99_ms, 1)}</td></tr>`
-      : '';
-    tableHtml = `<table class="ab-table"><thead><tr><th>Arm</th><th>RMS Err</th><th>On Target</th><th>Overshoots</th><th>Acquire</th><th>Frame p50/p95/p99 ms</th></tr></thead><tbody>` +
-      rowFor('A · Baseline', 'arm-a', summary.A_baseline) +
-      rowFor('B · Accel', 'arm-b', summary.B_accel) +
-      `</tbody></table>`;
-  }
-  const filterNote = summary.other_count > 0
-    ? `<div class="ab-filter-note">Comparing <code>${summary.matched_count}</code> trial${summary.matched_count === 1 ? '' : 's'} for <b>${curLabel}</b> (seed <code>${curSeed}</code>). <code>${summary.other_count}</code> earlier trial${summary.other_count === 1 ? '' : 's'} from other scenarios or seeds stay in your JSON/CSV export but are excluded from this average.</div>`
-    : '';
+  if (!sessionRounds.length) return '';
+  const rowFor = (label, cls, s) => s
+    ? `<tr><td><span class="ab-pill ${cls}">${label}</span> (n=${s.n})</td>` +
+      `<td>${num(s.rms_err_deg, 2)}°</td>` +
+      `<td>${s.on_target != null ? (100 * s.on_target).toFixed(1) + '%' : '-'}</td>` +
+      `<td>${num(s.overshoot_count, 1)}</td>` +
+      `<td>${num(s.acquire_s, 2)} s</td>` +
+      `<td>${num(s.frame_p50_ms, 1)} / ${num(s.frame_p95_ms, 1)} / ${num(s.frame_p99_ms, 1)}</td></tr>`
+    : `<tr><td><span class="ab-pill ${cls}">${label}</span> (n=0)</td><td colspan="5">No matching rounds</td></tr>`;
+  const tableHtml = `<div class="how-table-wrap"><table class="ab-table"><thead><tr><th>Arm</th><th>RMS error (°)</th><th>On Target</th><th>Horizontal crossings</th><th>Acquire (s)</th><th>Frame p50/p95/p99 ms</th></tr></thead><tbody>` +
+    rowFor('A · Baseline', 'arm-a', summary.A_baseline) +
+    rowFor('B · Accel', 'arm-b', summary.B_accel) +
+    `</tbody></table></div>`;
+  const input = unadjustedLock ? 'unadjusted movement requested and accepted' : 'ordinary or unconfirmed movement';
+  const warning = !summary.A_baseline || !summary.B_accel ? ' Run both settings before comparing.' : '';
+  return `<div class="ab-filter-note">Current averages · ${curLabel} · seed ${curSeed} · sensitivity ${standaloneSens} · ${abAccelCfg.dpi} DPI · ${input}. A stays flat. B uses offset ${abAccelCfg.offset_cm_s} cm/s, ramp ${abAccelCfg.ramp_cm_s} cm/s and cap ${abAccelCfg.cap}×.</div>` +
+    `<a href="#howItWorks">How to read errors, crossings and frame times</a>` +
+    tableHtml +
+    `<div class="ab-filter-note">${summary.matched_count} of ${sessionRounds.length} trials match. Both exports include all trials, including ${summary.other_count} with other settings, paths or input modes. Each row counts its own trials (n).${warning}</div>`;
+}
+
+function abPanelHtml() {
+  const hasRounds = sessionRounds.length > 0;
+  const curSeed = (abSeed >>> 0) || 1;
   return `<div class="ab-panel" id="abPanel">` +
-    `<div class="ab-header"><span class="ab-title">Seeded A/B Trial Mode (Deterministic Paths)</span>` +
+    `<div class="ab-header"><span class="ab-title">Compare A and B on one path</span>` +
     `<span>Recorded: <code>${sessionRounds.length}</code> trial${sessionRounds.length === 1 ? '' : 's'}</span></div>` +
     `<div class="ab-row">` +
     `<button type="button" id="armA" class="${abArm === 'A' ? 'active' : ''}">Run A · Baseline (1:1)</button>` +
@@ -1282,10 +1322,9 @@ function abPanelHtml() {
     `<button type="button" id="exportJson" ${hasRounds ? '' : 'disabled'}>Export Trial JSON</button>` +
     `<button type="button" id="exportCsv" ${hasRounds ? '' : 'disabled'}>Export Trial CSV</button>` +
     `<button type="button" id="resetTrials" ${hasRounds ? '' : 'disabled'}>Clear Trials</button>` +
-    `<span>Same seed replays identical target motion for A vs B.</span>` +
+    `<span>A seed repeats the starting conditions. Frame timing and your actions can change how the path unfolds.</span>` +
     `</div>` +
-    tableHtml +
-    filterNote +
+    `<div id="abResults" aria-live="polite">${resultsHtml()}</div>` +
     `</div>`;
 }
 
@@ -1324,6 +1363,10 @@ function scenarioMathHtml(key, sens) {
 }
 
 function refreshLivePreview() {
+  const results = msg.querySelector('#abResults');
+  if (results) results.innerHTML = resultsHtml();
+  const recent = msg.querySelector('#recentRounds');
+  if (recent) recent.innerHTML = roundSummary();
   const prev = msg.querySelector('#curvePreview');
   if (prev) prev.outerHTML = curvePreviewHtml();
   const readout = msg.querySelector('#mathReadout');
@@ -1349,22 +1392,19 @@ function renderStandaloneIntro() {
     mobileNotice +
     `<div class="controls">${btns}</div>` +
     scenarioControlsLegend(standaloneKey) +
-    `<div class="sens-row"><label for="sens">Base sensitivity:</label>` +
+    `<div class="sens-row"><label for="sens">Base sensitivity (cm/360° shows travel per turn)</label>` +
     `<input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}">` +
     `<span id="sensVal">${sensDisplayText(standaloneSens)}</span></div>` +
     startPrompt +
+    `<div id="inputMode" class="small" role="status">${!lastRound ? '' : lastRound.browser.unadjustedMovement
+      ? 'Last round · Browser accepted the unadjusted movement request.'
+      : 'Last round · Ordinary or unconfirmed movement. Keep system settings fixed. Treat speeds and distances as estimates.'}</div>` +
+    `<p class="small">Try 3–5 pairs. Choose A then B, then start the next pair with B. Check frame times and repeat on a new seed.</p>` +
     abPanelHtml() +
     scenarioMathHtml(standaloneKey, standaloneSens) +
-    `${roundSummary()}`
+    `<div id="recentRounds">${roundSummary()}</div>`
   );
   const stop = e => e.stopPropagation();
-  const mobileGuideLink = msg.querySelector('#mobileGuideLink');
-  if (mobileGuideLink && howItWorksEl) {
-    mobileGuideLink.addEventListener('click', e => {
-      e.stopPropagation();
-      howItWorksEl.open = true;
-    });
-  }
   msg.querySelectorAll('button[data-scen]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1409,7 +1449,7 @@ function renderStandaloneIntro() {
     autoAltEl.addEventListener('click', stop);
     autoAltEl.addEventListener('change', e => { e.stopPropagation(); abAutoAlternate = autoAltEl.checked; });
   }
-  const bindNum = (id, onVal, rerenderAll) => {
+  const bindNum = (id, onVal, readValue, rerenderAll) => {
     const el = msg.querySelector(id);
     if (!el) return;
     el.addEventListener('click', stop);
@@ -1420,29 +1460,37 @@ function renderStandaloneIntro() {
       const v = Number(el.value);
       if (Number.isFinite(v)) {
         onVal(v);
-        if (!rerenderAll) refreshLivePreview();
+        refreshLivePreview();
       }
     });
     el.addEventListener('change', e => {
       e.stopPropagation();
-      const v = Number(el.value);
+      const v = el.value === '' ? NaN : Number(el.value);
       if (Number.isFinite(v)) {
         onVal(v);
+        el.value = String(readValue());
         if (rerenderAll) renderStandaloneIntro();
         else refreshLivePreview();
-      }
+      } else el.value = String(readValue());
     });
   };
-  bindNum('#seedInput', v => { abSeed = (Math.max(1, Math.floor(v)) >>> 0) || 1; }, true);
-  bindNum('#cfgDpi', v => { abAccelCfg.dpi = Math.max(100, Math.min(32000, v)); }, false);
-  bindNum('#cfgOffset', v => { abAccelCfg.offset_cm_s = Math.max(0, Math.min(200, v)); }, false);
-  bindNum('#cfgRamp', v => { abAccelCfg.ramp_cm_s = Math.max(5, Math.min(200, v)); }, false);
-  bindNum('#cfgCap', v => { abAccelCfg.cap = Math.max(1.0, Math.min(4.0, v)); }, false);
+  bindNum('#seedInput', v => { abSeed = Math.min(4294967295, Math.max(1, Math.floor(v))); }, () => abSeed, true);
+  bindNum('#cfgDpi', v => { abAccelCfg.dpi = Math.max(100, Math.min(32000, v)); }, () => abAccelCfg.dpi, false);
+  bindNum('#cfgOffset', v => { abAccelCfg.offset_cm_s = Math.max(0, Math.min(200, v)); }, () => abAccelCfg.offset_cm_s, false);
+  bindNum('#cfgRamp', v => { abAccelCfg.ramp_cm_s = Math.max(5, Math.min(200, v)); }, () => abAccelCfg.ramp_cm_s, false);
+  bindNum('#cfgCap', v => { abAccelCfg.cap = Math.max(1.0, Math.min(4.0, v)); }, () => abAccelCfg.cap, false);
 }
 
 async function launchRound() {
   if (isTouchOrNoPointerLock()) return;
-  if (document.pointerLockElement !== cv) await lock();
+  if (document.pointerLockElement !== cv) {
+    try { await lock(); }
+    catch (err) {
+      const note = msg.querySelector('#inputMode');
+      if (note) note.textContent = 'Mouse capture failed. Check browser permissions and try Start again.';
+      return;
+    }
+  }
   if (standalone) {
     if (state === 'intro') { await nextTrial(); hide(); state = 'running'; }
     else if (state === 'ready') { hide(); state = 'running'; }

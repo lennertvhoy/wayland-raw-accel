@@ -340,7 +340,7 @@ function trialsToCsv(trials) {
     'overshoot_count', 'overshoot_deg', 'acquire_s', 'first_acquire_s',
     'frame_p50_ms', 'frame_p95_ms', 'frame_p99_ms', 'frame_samples',
     'accel_curve', 'accel_dpi', 'accel_offset_cm_s', 'accel_ramp_cm_s', 'accel_cap',
-    'sens_scale', 'timestamp',
+    'sens_scale', 'timestamp', 'unadjustedMovement',
   ];
   const esc = v => {
     if (v == null || (typeof v === 'number' && !Number.isFinite(v))) return '';
@@ -378,6 +378,7 @@ function trialsToCsv(trials) {
       accel_cap: cfg.cap != null ? cfg.cap : '',
       sens_scale: t.sens_scale != null ? t.sens_scale : '',
       timestamp: t.timestamp || '',
+      unadjustedMovement: t.browser && t.browser.unadjustedMovement,
     };
     rows.push(cols.map(c => esc(row[c])).join(','));
   }
