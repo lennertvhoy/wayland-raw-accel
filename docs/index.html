@@ -243,6 +243,34 @@
     table, .curve-preview { break-inside: avoid; }
   }
 
+  @media screen {
+    :root:not([data-theme="light"]) {
+      --foam: #9ccfd8;
+      --foam-soft: rgba(156, 207, 216, .13);
+      --paper: #191724;
+      --surface: #211f32;
+      --fg: #e0def4;
+      --heading: #f1edfc;
+      --dim: #bbb7d1;
+      --border: #403d52;
+      --rule: #817c97;
+      --ink-on-accent: var(--paper);
+    }
+    [data-theme="light"] {
+      --heading: var(--fg);
+      --rule: #897f79;
+      --ink-on-accent: var(--surface);
+      --rose: #922f50;
+      --foam: #17636c;
+      --gold: #884c0c;
+    }
+    ::selection { background: #524f67; color: #f1edfc; }
+    h1, h2 { color: var(--heading); }
+    a, .panel-links button, .how-body pre code { color: var(--foam); }
+    button:disabled { opacity: .68; }
+    .audio-guide-badge, .audio-ch-time { color: var(--gold); }
+  }
+
 /* lvh-ecosystem-nav:start */
 .lvh-eco-bar {
   font: 500 15px/1.4 system-ui, sans-serif;
