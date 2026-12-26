@@ -376,9 +376,9 @@
 <canvas id="c"></canvas>
 <main id="panel" tabindex="-1">
   <div>
-    <h1>Test your mouse acceleration</h1>
-    <p class="intro-lead">Can you turn faster and still track a moving target? Try 20 seconds with fixed sensitivity (A), then 20 with a boost for fast swipes (B).</p>
-    <p class="scope-note"><span class="desktop-hint">Use a mouse and keyboard on Windows, macOS or Linux. Pointer Lock captures the mouse until you press Esc.</span><span class="touch-hint" hidden>Explore the curve by touch. Live rounds need a desktop browser with a mouse and keyboard.</span> No account or installation needed.</p>
+    <h1>How far will you turn?</h1>
+    <p class="intro-lead">A uses fixed sensitivity. B adds mouse acceleration, so a fast swipe can turn you farther than a slow swipe of the same length.</p>
+    <p class="scope-note"><span class="desktop-hint">Which keeps you on target longer? Try A then B for 20 seconds each. Keep the same scenario, starting conditions and base sensitivity so an easier task doesn’t skew the score. Use a mouse and keyboard on Windows, macOS or Linux. Pointer Lock captures the mouse until you press Esc.</span><span class="touch-hint" hidden>Try the curve by touch. Live rounds need a desktop browser, mouse and keyboard.</span> No account or installation needed.</p>
     <div class="panel-links">
       <a href="#gain">Try the curve</a>
       <button type="button" id="openHowItWorks">Score guide</button>
@@ -387,7 +387,7 @@
     <div id="msg">Loading…</div>
     <section class="audio-guide" id="audio-guide" aria-label="Spoken audio explainer">
       <div class="audio-guide-head">
-        <h2 class="audio-guide-title">Audio guide <span class="audio-guide-badge">3:02 &middot; 3 chapters</span></h2>
+        <h2 class="audio-guide-title">Optional audio guide <span class="audio-guide-badge">3:02 &middot; 3 chapters</span></h2>
         <span class="audio-guide-meta" id="audioResumeNote">Spoken overview &middot; English</span>
       </div>
       <p><strong>Try a pair before listening.</strong> Use Close Tracking on one seed for A and B. If B feels worse, check the timing of both rounds before changing the cap.</p>
@@ -436,7 +436,8 @@
       <div class="how-body">
         <div>
           <h3>Compare like with like</h3>
-          <p>Warm up first. Export any rounds you want to keep before clearing practice trials. Run three to five pairs on one seed. Try A then B, B then A, A then B. Auto-alternate switches after every round, so use the Run buttons to choose the first setting of each pair. Practice can favour the later run.</p>
+          <p>If B gets an easier target, more time on target tells you little about acceleration. Keep the scenario, seed (starting conditions) and base sensitivity fixed. Practice can favour the later run, so vary which setting goes first.</p>
+          <p>Warm up first. Export any rounds you want to keep before clearing practice trials. Run three to five pairs on one seed. Try A then B, B then A, A then B. Auto-alternate switches after every round, so use the Run buttons to choose the first setting of each pair.</p>
           <ul>
             <li><strong>On Target</strong> is the percentage of time inside the target. <strong>RMS error</strong> (root mean square) measures distance from the centre in degrees. Lower is better. One second 10° off and nine seconds dead on gives 3.16° RMS, against 1° for ten seconds 1° off. Both average 1° of absolute error. Practise recovering from large slips in the first case and smooth tracking in the second.</li>
             <li><strong>Horizontal crossings</strong> count switches from outside one side of the target to outside the other, ignoring height. Hold still in Close Tracking. When the target moves from entirely left of you to entirely right, that counts once. Check the horizontal trace for a swing after your own turn before blaming the curve. The export keeps the name <code>overshoot_count</code>.</li>
