@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-FXP0wmrwIzz7yHX9qUEOBdUXyVtAuIT84XJHpf96gsI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-qNePnUNQu3acn0Y+M6V5Rs+Qf4PWgNp8P+ZHs4HS/C0=' 'sha256-/wCxJIJcz6zhsYmFEAzl6BHGfkKPzWOgdVLQ1WweAx4=' 'sha256-lo3FBkxGS9jamKEjHqSBe6AdFF5CJh6adyAL+5xSF1o='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aim Curve Test | wayland-raw-accel 3D Benchmark</title>
 <meta name="description" content="Playable browser 3D aim-tracking benchmark and architecture guide for Wayland raw mouse acceleration curves (evdev to uinput).">
@@ -41,6 +41,16 @@
   }
 }
 </script>
+<script>
+(() => {
+  let theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  try {
+    const saved = localStorage.getItem('lvh-theme');
+    if (saved === 'light' || saved === 'dark') theme = saved;
+  } catch {}
+  document.documentElement.dataset.theme = theme;
+})();
+</script>
 <style>
   :root {
     --bg: #11111b;
@@ -67,225 +77,239 @@
     --target: #f38ba8;
     color-scheme: dark;
   }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, sans-serif; overflow: hidden; }
-  .skip-link { position: absolute; left: -9999px; top: 0; background: var(--accent); color: #11111b; padding: 8px 14px; border-radius: 6px; font-weight: 700; font-size: 13px; text-decoration: none; z-index: 200; }
-  .skip-link:focus { left: 12px; top: 12px; outline: 2px solid var(--fg); outline-offset: 2px; }
-  body { display: flex; flex-direction: column; }
-  canvas { position: fixed; inset: 0; display: block; width: 100vw; height: 100vh; }
-  #panel { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; background: rgba(17, 17, 27, .94); padding: 24px 16px 32px; overflow-y: auto; box-sizing: border-box; }
-  #panel > div { margin: 0; max-width: 660px; width: 100%; text-align: center; }
-  #panel h1 { font-size: clamp(26px, 4vw, 36px); margin: 0 0 8px; letter-spacing: -0.01em; }
-  #panel h2 { font-size: 16px; margin: 14px 0 4px; color: var(--dim); font-weight: 500; }
-  #panel p { color: var(--dim); margin: 6px 0; }
-  #panel a { color: var(--amber); text-decoration: underline; text-underline-offset: 2px; }
-  #panel a:hover { color: var(--accent); }
-  #panel .small { font-size: 12px; color: var(--dim); }
-  #panel p.small { font-size: 12px; margin: 4px 0 0; }
-  #panel b { color: var(--accent); }
-  #panel table { margin: 12px auto 0; border-collapse: collapse; font-size: 14px; color: var(--fg); }
-  #panel td, #panel th { padding: 3px 10px; text-align: right; }
-  #panel th { color: var(--dim); font-weight: 500; }
-  #panel td:first-child, #panel th:first-child { text-align: left; }
-  #panel svg { vertical-align: middle; }
-  #panel code { color: var(--foam); background: var(--foam-soft); border: 1px solid color-mix(in srgb, var(--foam) 24%, transparent); padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
-  #panel .intro-lead, #panel .scope-note { text-align: left; line-height: 1.55; margin: 10px auto; }
-  #panel .scope-note { font-size: 14px; }
-  .scope-note strong { color: var(--fg); }
-  .scen-controls-hint { margin: 10px 0; text-align: left; line-height: 1.5; font-size: 14px; }
-  .scen-controls-hint strong { color: var(--iris); }
-  .ab-help { font-size: 11.5px; color: var(--dim); line-height: 1.4; }
-  .ab-filter-note { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
-  .panel-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 24px; margin: 6px 0 12px; font-size: 14px; }
-  .panel-links a, .panel-links button { display: inline-flex; align-items: center; min-height: 40px; }
-  .panel-links button { background: none; border: 0; color: var(--amber); text-decoration: underline; text-underline-offset: 2px; font: inherit; padding: 0; cursor: pointer; }
-  .panel-links button:hover { color: var(--accent); }
-  .start-row { display: flex; flex-direction: column; align-items: center; gap: 5px; margin: 12px 0 10px; }
-  .start-btn { background: var(--accent); color: #11111b; border: 1px solid var(--accent); border-radius: 8px; padding: 11px 24px; font: 700 14.5px system-ui, sans-serif; cursor: pointer; letter-spacing: .01em; transition: filter .15s ease, transform .1s ease; }
-  .start-btn:hover, .start-btn:focus-visible { filter: brightness(1.08); outline: 2px solid var(--fg); outline-offset: 2px; }
-  .start-btn:active { transform: translateY(1px); }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0 8px; }
-  .controls button { background: #1e1e2e; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 12px; font: 13px system-ui, sans-serif; cursor: pointer; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
-  .controls button:hover { border-color: var(--accent); color: var(--accent); }
-  .controls button.active { background: var(--rose-soft); border-color: var(--rose); color: var(--rose); font-weight: 600; }
-  .controls button[data-scen="close"]:hover, .controls button[data-scen="long"]:hover { border-color: var(--foam); color: var(--foam); }
-  .controls button[data-scen="close"].active, .controls button[data-scen="long"].active { background: var(--foam-soft); border-color: var(--foam); color: var(--foam); }
-  .controls button[data-scen="flick"]:hover { border-color: var(--gold); color: var(--gold); }
-  .controls button[data-scen="flick"].active { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); }
-  .controls button[data-scen="recoil"]:hover, .controls button[data-scen="duel"]:hover { border-color: var(--iris); color: var(--iris); }
-  .controls button[data-scen="recoil"].active, .controls button[data-scen="duel"].active { background: var(--iris-soft); border-color: var(--iris); color: var(--iris); }
-  .sens-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 10px; font-size: 13px; color: var(--dim); }
-  .sens-row input { width: 150px; accent-color: var(--accent); }
-  .math-readout { margin: 10px auto 10px; padding: 10px 14px; background: rgba(24, 24, 37, .9); border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; color: var(--dim); text-align: left; display: grid; gap: 4px; }
-  .math-readout code { font-size: 12px; }
-  .mobile-banner { margin: 10px auto 16px; color: var(--fg); font-size: 13px; text-align: left; line-height: 1.45; }
-  .mobile-banner strong { color: var(--accent); }
-  #panel:has(.mobile-banner) .desktop-hint { display: none; }
-  .ab-panel { margin: 10px auto 10px; padding: 12px 14px; background: rgba(24, 24, 37, .94); border: 1px solid var(--border); border-radius: 8px; text-align: left; font-size: 12.5px; color: var(--dim); display: grid; gap: 9px; }
-  .ab-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  .ab-title { color: var(--fg); font-weight: 600; font-size: 13px; }
-  .ab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .ab-panel button { background: #1e1e2e; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font: 12px system-ui, sans-serif; cursor: pointer; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
-  .ab-panel button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-  .ab-panel button.active { background: var(--rose-soft); border-color: var(--rose); color: var(--rose); font-weight: 600; }
-  .ab-panel button#armA:hover:not(:disabled) { border-color: var(--foam); color: var(--foam); }
-  .ab-panel button#armA.active { background: var(--foam-soft); border-color: var(--foam); color: var(--foam); }
-  .ab-panel button:disabled { opacity: .45; cursor: not-allowed; }
-  .ab-panel input[type="number"] { background: #11111b; color: var(--fg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 7px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; width: 88px; }
-  .ab-panel input[type="number"].tiny { width: 56px; }
-  .ab-panel label { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); }
-  .ab-panel code { font-size: 11.5px; }
-  .curve-preview { background: #11111b; border: 1px solid color-mix(in srgb, var(--foam) 34%, var(--border)); border-radius: 6px; padding: 8px 10px 7px; display: grid; gap: 5px; box-shadow: inset 0 0 22px rgba(148, 226, 213, 0.06), 0 0 18px rgba(235, 160, 172, 0.08); }
-  .curve-preview-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--dim); }
-  .curve-preview-head strong { color: var(--fg); font-weight: 600; }
-  .curve-legend { display: inline-flex; align-items: center; gap: 10px; }
-  .curve-legend span { display: inline-flex; align-items: center; gap: 4px; }
-  .curve-swatch { width: 12px; height: 2px; display: inline-block; }
+  :root { --ink-on-accent: #11111b; --paper: #1e1e2e; --rule: #68697e; }
+  [data-theme="light"] {
+    --paper: #fbf9f3;
+    --surface: #fffdf8;
+    --fg: #1e202b;
+    --dim: #464859;
+    --border: #d8d1c5;
+    --rule: #928b85;
+    --rose: #982344;
+    --rose-soft: #f3e5e6;
+    --ink-on-accent: white;
+    --foam: #12615f;
+    --foam-soft: #dfedeb;
+    --gold: #87460c;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--fg); font: 17px/1.6 system-ui, sans-serif; }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  a:hover, summary:hover { color: var(--fg); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  :target, :focus { scroll-margin-block: 20px; }
+  .skip-link { position: absolute; left: -9999px; top: 0; background: var(--paper); padding: 10px 14px; z-index: 3; }
+  .skip-link:focus { left: 12px; top: 12px; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: none; }
+  #c.playing { display: block; }
+  #panel { padding: clamp(24px, 3vw, 44px) 20px 60px; overflow-wrap: anywhere; }
+  #panel > div { width: 100%; max-width: 1120px; margin-inline: auto; }
+  h1, h2 { font: 500 clamp(2.2rem, 4vw, 3.65rem)/1.1 Georgia, serif; margin: 0 0 .8rem; letter-spacing: -.025em; text-wrap: balance; }
+  h2 { font-size: clamp(1.7rem, 2.45vw, 2.15rem); }
+  h3 { font-size: 1.15rem; line-height: 1.35; }
+  p { margin: .65rem 0; }
+  .intro-lead { max-width: 72ch; text-wrap: pretty; font-size: 1.14rem; }
+  .scope-note, .small, .ab-filter-note, .math-readout, .ab-help, .curve-caption {
+    font-size: .96rem;
+    color: var(--dim);
+    line-height: 1.55;
+  }
+  .panel-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; font-size: .97rem; }
+  .panel-links a, .panel-links button { display: inline-flex; min-height: 44px; align-items: center; }
+  .panel-links button { background: none; border: 0; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; font: inherit; padding: 0; }
+  .panel-links button:hover { color: var(--fg); }
+  button, summary { cursor: pointer; }
+  button, input { font: inherit; accent-color: var(--accent); }
+  button { color: var(--fg); border: none; background: transparent; padding: .5rem .75rem; min-height: 44px; font-size: .96rem; border-radius: 4px; line-height: 1.35; }
+  button:disabled { opacity: .6; cursor: not-allowed; }
+  #panel button:hover:not(:disabled,:active,.start-btn) { background: var(--rose-soft); color: var(--accent); }
+  .controls, .ab-row, .sens-row, .audio-controls-row, .audio-guide-head, .curve-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem .65rem;
+  }
+  .ab-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(32px, 5vw, 80px);
+    margin-block: 1.7rem 2.5rem;
+  }
+  .controls { gap: .25rem; text-wrap: balance; }
+  .controls button { padding-inline: .5rem; }
+  @media (min-width: 1120px) {
+    .controls { column-gap: .15rem; justify-content: space-between; }
+    .controls button { padding-inline: .32rem; font-size: .9rem; }
+  }
+  .controls button, .ab-row button, .audio-btn { border-bottom: 2px solid var(--border); border-radius: 0; }
+  .controls .active, .ab-row .active, .audio-ch-btn.active { color: var(--accent); border-color: currentColor; background: var(--rose-soft); }
+  #armA.active { color: var(--foam); background: var(--foam-soft); }
+  .scen-controls-hint { margin: .85rem 0; }
+  .sens-row { margin: 1rem 0; }
+  .sens-row label { width: 100%; }
+  input[type="range"] { margin: 0; min-width: 90px; width: 100%; height: 44px; cursor: pointer; }
+  .sens-row input { flex: 1; }
+  input[type="number"] {
+    width: 8.5rem;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--fg);
+    min-height: 44px;
+    padding: .35rem .5rem;
+    font-variant-numeric: tabular-nums;
+    font-size: 1rem;
+  }
+  input.tiny { width: 5.25rem; }
+  input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
+  .ab-row { margin-block: .8rem; }
+  @media (min-width: 1200px) {
+    #rounds > .ab-row { gap: .25rem; }
+    #rounds > .ab-row button { padding-inline: .5rem; }
+  }
+  .ab-row label { display: flex; align-items: center; min-height: 44px; gap: .45rem; }
+  .ab-row, .sens-row, .curve-legend, .scen-controls-hint { font-size: 1rem; }
+  .start-btn { padding: .8rem 1.1rem; color: var(--ink-on-accent); font-weight: 650; font-size: 1.02rem; background: var(--accent); }
+  .start-btn:hover { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); }
+  .start-row { margin: 1rem 0; }
+  .start-row .small { display: block; margin-top: .5rem; }
+  .math-readout { margin-block: 1rem; }
+  .curve-legend { justify-content: space-between; gap: .5rem; margin-block: .95rem .25rem; }
+  .curve-legend span { display: inline-flex; align-items: center; gap: .45rem; }
+  .curve-swatch { display: inline-block; width: 1.45rem; border-top: 3px solid var(--accent); }
+  .curve-legend span:first-child i { border-top: 3px dashed var(--foam); }
+  #gain { display: flex; flex-direction: column; }
+  #gain > * { min-width: 0; }
   .curve-preview svg { width: 100%; height: auto; display: block; }
-  .curve-preview svg polyline { filter: drop-shadow(0 0 4px rgba(235, 160, 172, 0.55)); }
-  .curve-preview svg line[stroke="#94e2d5"] { filter: drop-shadow(0 0 3px rgba(148, 226, 213, 0.45)); }
-  .curve-caption { font-size: 11.5px; color: var(--dim); line-height: 1.4; }
-  .ab-table { width: 100%; margin: 4px 0 0 !important; font-size: 12px !important; border-top: 1px solid var(--border); }
-  .ab-table th, .ab-table td { padding: 4px 6px !important; }
-  .ab-pill { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-  .ab-pill.arm-a { background: var(--foam-soft); color: var(--foam); }
-  .ab-pill.arm-b { background: var(--rose-soft); color: var(--rose); }
-  .how-it-works { margin: 14px auto 0; background: rgba(24, 24, 37, .94); border: 1px solid var(--border); border-left: 3px solid color-mix(in srgb, var(--iris) 70%, var(--border)); border-radius: 8px; text-align: left; font-size: 13.5px; color: var(--dim); line-height: 1.55; }
-  .how-it-works summary { list-style: none; padding: 11px 14px; cursor: pointer; font-weight: 600; color: var(--fg); display: flex; align-items: center; justify-content: space-between; gap: 10px; user-select: none; }
-  .how-it-works summary::-webkit-details-marker { display: none; }
-  .how-it-works summary:hover { color: var(--iris); }
-  .how-caret { font-size: 11px; color: var(--dim); transition: transform .15s ease; }
-  .how-it-works[open] .how-caret { transform: rotate(180deg); color: var(--iris); }
-  .how-body { padding: 2px 14px 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .how-body > * { min-width: 0; max-width: 100%; }
-  .how-body h3 { margin: 10px 0 3px; font-size: 14px; color: var(--fg); font-weight: 600; }
-  .how-body p { margin: 0; color: var(--dim); }
-  .how-body ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; }
-  .how-body li strong { color: var(--fg); }
-  .how-body code { font-size: 12px; }
-  .how-body pre { margin: 4px 0 0; padding: 9px 11px; background: #11111b; border: 1px solid var(--border); border-radius: 6px; max-width: 100%; overflow-x: auto; box-sizing: border-box; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
-  .how-body pre code { color: var(--fg); background: none; border: 0; padding: 0; }
-  .how-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .how-table { width: 100%; margin: 4px 0 0 !important; font-size: 12.5px !important; border-top: 1px solid var(--border); }
-  .how-table th, .how-table td { padding: 5px 7px !important; text-align: left !important; border-bottom: 1px solid rgba(49, 50, 68, .6); vertical-align: top; }
-  .audio-guide { margin: 24px auto 0; padding: 18px 0; border-top: 1px solid var(--border); text-align: left; font-size: 13px; color: var(--dim); display: grid; gap: 10px; }
-  .audio-guide-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-  .audio-guide-title { color: var(--fg); font-weight: 600; font-size: 13.5px; display: inline-flex; align-items: center; gap: 7px; }
-  .audio-guide-badge { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 7px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); border: 1px solid color-mix(in srgb, var(--gold) 36%, transparent); }
-  .audio-guide-meta { font-size: 12px; color: var(--dim); }
-  .audio-guide audio { width: 100%; height: 36px; border-radius: 6px; color-scheme: dark; }
-  .audio-controls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .audio-btn { background: #1e1e2e; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font: 500 12px system-ui, sans-serif; cursor: pointer; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
-  .audio-btn:hover, .audio-btn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
-  .audio-chapters { display: flex; flex-wrap: wrap; gap: 6px; }
-  .audio-ch-btn { background: #11111b; color: var(--dim); border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; font: 500 12px system-ui, sans-serif; cursor: pointer; text-align: left; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
-  .audio-ch-btn:hover, .audio-ch-btn:focus-visible { border-color: var(--accent); color: var(--fg); outline: none; }
-  .audio-ch-btn.active { background: rgba(235, 160, 172, .16); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .audio-ch-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--teal); margin-right: 5px; }
-  .audio-transcript { border-top: 1px solid var(--border); padding-top: 8px; }
-  .audio-transcript summary { list-style: none; cursor: pointer; font-weight: 600; font-size: 12.5px; color: var(--fg); display: flex; align-items: center; justify-content: space-between; user-select: none; }
-  .audio-transcript summary::-webkit-details-marker { display: none; }
-  .audio-transcript summary:hover { color: var(--accent); }
-  .audio-transcript-body { margin-top: 8px; display: grid; gap: 8px; font-size: 12.5px; line-height: 1.55; color: var(--dim); }
-  .audio-transcript-body h4 { margin: 4px 0 2px; font-size: 12.5px; color: var(--fg); }
-  .audio-transcript-body p { margin: 0; }
-  #msg, .audio-guide, .how-it-works { overflow-wrap: anywhere; }
-  .ab-panel, .audio-guide, .audio-transcript-body, .curve-preview, .math-readout { grid-template-columns: minmax(0, 1fr); }
-  .ab-panel { overflow-x: auto; }
-  .audio-guide audio { max-width: 100%; }
-  @media (max-width: 560px) {
-    #panel { padding-top: 12px; }
-    .sens-row label { width: 100%; }
+  .speed-label { margin-top: .5rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; font-weight: 600; }
+  #probeValue { color: var(--accent); }
+  #probeResult { min-height: 3.4em; margin: 0; }
+  #gain h3 { margin-bottom: 0; }
+  #gain > h2 + p { margin-top: 0; }
+  .curve-fields label { min-width: 0; }
+  @media (max-width: 600px) {
+    .curve-fields { display: grid; }
+    .curve-fields label { display: grid; grid-template-columns: 4rem 5.25rem 1fr; }
+  }
+  .curve-fields { column-gap: 1rem; }
+  .curve-fields label { flex-wrap: wrap; }
+  code { color: var(--foam); font: .9em/1.5 ui-monospace, monospace; }
+  .audio-guide, .how-it-works, footer.panel-links, .session { border-top: 1px solid var(--border); padding-block: 2rem; }
+  .audio-guide, .how-it-works, footer.panel-links, .session { max-width: 760px; margin-inline: auto; }
+  .session { margin-top: 1.7rem; }
+  #recentRounds > br:first-child { display: none; }
+  table { width: 100%; border-collapse: collapse; margin-block: 1rem; font-variant-numeric: tabular-nums; font-size: 1rem; }
+  td, th { text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); padding: .45rem .3rem; }
+  th { font-weight: 600; }
+  .ab-table td, .ab-table th:not(:first-child) { text-align: right; }
+  .arm-a { color: var(--foam); }
+  .arm-b { color: var(--accent); }
+  summary { color: var(--accent); font-weight: 600; min-height: 44px; padding-block: .5rem; }
+  .how-caret { display: none; }
+  .how-body ul { padding-left: 1.3rem; }
+  .how-body li + li { margin-top: .75rem; }
+  .how-body pre { padding: .9rem; background: var(--surface); max-width: 100%; overflow-x: auto; font-size: 1rem; }
+  .how-body pre code { color: var(--fg); }
+  .audio-guide-head { justify-content: space-between; }
+  .audio-guide-title { margin: 0; }
+  .audio-guide-badge, .audio-guide-meta { font: 400 .94rem/1.5 system-ui, sans-serif; color: var(--dim); }
+  .audio-guide audio { width: 100%; margin-top: .75rem; }
+  .audio-chapters { display: grid; justify-items: start; gap: .25rem; margin-block: 1rem; }
+  .audio-ch-btn { text-align: left; }
+  .audio-ch-time { font-variant-numeric: tabular-nums; margin-right: .55rem; }
+  .audio-transcript h4 { margin: 1.2rem 0 .4rem; }
+  @media (max-width: 900px) {
+    #panel > div { max-width: 690px; }
+    .ab-panel { grid-template-columns: minmax(0,1fr); }
+  }
+  @media (max-width: 600px) {
+    body { font-size: 1rem; }
+    .intro-lead { font-size: 1.05rem; }
+    .panel-links { gap: 0 .85rem; font-size: .92rem; }
+    #panel > div > .panel-links { justify-content: space-between; }
+    .ab-panel { margin-top: .8rem; }
+    .ab-table { font-size: .9rem; }
+    .ab-table th:first-child { width: 42%; }
+    .how-table thead { position: absolute; clip-path: inset(50%); }
+    .how-table tr { display: block; margin-bottom: 1rem; }
+    .how-table td { display: block; border: 0; padding: .2rem 0; }
+    .how-table td:nth-child(3)::before { content: "Typical use · "; color: var(--dim); }
+  }
+  @media print {
+    #c, .panel-links, .audio-controls-row, .start-row, .audio-chapters { display: none; }
+    .ab-panel { display: block; }
+    .how-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    table, .curve-preview { break-inside: avoid; }
   }
 
 /* lvh-ecosystem-nav:start */
-:is(.lvh-eco-bar, .lvh-eco-footer) {
-  --lvh-bg: #11111b;
-  --lvh-ink: #cdd6f4;
-  --lvh-accent: #eba0ac;
-}
-.lvh-eco-bar, .lvh-eco-footer {
-  color: var(--lvh-ink);
-  background: var(--lvh-bg);
+.lvh-eco-bar {
   font: 500 15px/1.4 system-ui, sans-serif;
+  border-bottom: 1px solid var(--border);
 }
 .lvh-eco-inner {
   box-sizing: border-box;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 8px clamp(12px, 4vw, 36px);
-  display: flex;
+  max-width: 1160px;
+  min-height: 75px;
+  padding: 0 20px;
+  margin: auto;
+  display: grid;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0 24px;
+  grid-template-columns: 1fr auto 1fr;
 }
-.lvh-eco-inner a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  gap: .25em;
-  color: inherit;
-  text-decoration: none;
-  text-underline-offset: .3em;
-}
-.lvh-eco-inner .lvh-eco-home {
-  gap: 9px;
-  font-weight: 650;
-}
-.lvh-eco-inner small {
-  font-size: 11px;
-  font-weight: 400;
-}
-.lvh-eco-inner .lvh-eco-links {
+.lvh-eco-links {
   display: flex;
   list-style: none;
   padding: 0;
   margin: 0;
-  gap: clamp(16px, 3vw, 36px);
+  gap: clamp(24px, 3vw, 42px);
 }
-.lvh-eco-links li {
-  padding: 0;
-  margin: 0;
+.lvh-eco-inner a, .theme-toggle {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
 }
-.lvh-eco-inner a:hover,
-.lvh-eco-inner a[aria-current="location"] {
-  color: var(--lvh-accent);
+.lvh-eco-home {
+  justify-self: start;
+  font: bold 22px/1.15 Georgia, serif;
+  letter-spacing: -.035em;
+}
+.lvh-eco-inner a:hover, .lvh-eco-inner a[aria-current], .theme-toggle:hover {
+  color: var(--accent);
   text-decoration: underline;
+  text-underline-offset: .4em;
+  text-decoration-thickness: 2px;
 }
-.lvh-eco-inner a:focus-visible {
-  outline: 2px solid var(--lvh-accent);
-  outline-offset: 1px;
+.theme-toggle {
+  justify-self: end;
+  min-width: 60px;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
 }
-@media (max-width: 740px) {
-  .lvh-eco-bar .lvh-eco-inner {
-    justify-content: center;
-    padding: 4px 8px;
-  }
-  .lvh-eco-inner .lvh-eco-links {
-    flex-basis: 100%;
-    gap: 0;
-    font-size: 14px;
-  }
-  .lvh-eco-links li {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .lvh-eco-links a {
-    flex-wrap: wrap;
-    align-content: center;
-    row-gap: 0;
-  }
+.theme-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+@media (max-width: 880px) {
+  .lvh-eco-inner { grid-template-columns: 1fr auto; padding-block: 4px; }
+  .lvh-eco-home { font-size: 19px; }
+  .lvh-eco-links { grid-area: 2 / 1 / 3 / -1; gap: 0; }
+  .lvh-eco-links li { flex: 1; }
 }
 @media (max-width: 359px) {
-  .lvh-eco-inner .lvh-eco-links { font-size: 13px; }
-  .lvh-eco-links small { font-size: 10px; }
-}
-@media screen and (min-width:1000px){
-
-  .lvh-eco-bar .lvh-eco-inner {display:grid;grid-template-columns:1fr auto 1fr;max-width:1192px;min-height:80px}
-  .lvh-eco-bar .lvh-eco-inner .lvh-eco-links {gap:clamp(1.6rem,3vw,2.85rem);font:500 15px/1.4 Inter,system-ui,sans-serif;}
-  .lvh-eco-bar .lvh-eco-inner .lvh-eco-home {justify-self:start;font:600 24px/1.1 "Times New Roman",serif;letter-spacing:-.037em;white-space:nowrap;}
+  .lvh-eco-home { font-size: 18px; }
+  .theme-toggle { font-size: 14px; min-width: 52px; gap: 5px; }
 }
 @media print {
   .lvh-eco-bar, .lvh-eco-footer { display: none !important; }
@@ -311,6 +335,9 @@
       <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="location">Labs</a></li>
       <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/#tools">Tools</a></li>
     </ul>
+    <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch to light theme">
+      <span class="theme-dot" aria-hidden="true"></span><span class="theme-label">Light</span>
+    </button>
   </div>
 </nav>
 <!-- lvh-ecosystem-bar:end -->
@@ -318,16 +345,17 @@
 <main id="panel" tabindex="-1">
   <div>
     <h1>Test your mouse acceleration</h1>
-    <p class="intro-lead">Can you turn faster and still track a moving target? Try a matched pair. Track for 20 seconds with fixed sensitivity (A), then repeat with a speed boost (B). Keep the scenario, seed (path number), base sensitivity and mouse resolution (DPI, counts per inch) fixed.</p>
-    <p class="scope-note">This optional experiment runs in your browser without installing the Linux tool. <span class="desktop-hint">Use a mouse and a desktop browser on Windows, macOS or Linux. Pointer Lock captures your mouse until you press Esc.</span> Turn off system and driver acceleration to avoid applying two curves. If the browser falls back to ordinary movement, system scaling may still affect both runs. Compare only runs with the same input mode.</p>
+    <p class="intro-lead">Can you turn faster and still track a moving target? Try 20 seconds with fixed sensitivity (A), then 20 with a boost for fast swipes (B).</p>
+    <p class="scope-note"><span class="desktop-hint">Use a mouse and keyboard on Windows, macOS or Linux. Pointer Lock captures the mouse until you press Esc.</span><span class="touch-hint" hidden>Explore the curve by touch. Live rounds need a desktop browser with a mouse and keyboard.</span> No account or installation needed.</p>
     <div class="panel-links">
-      <button type="button" id="openHowItWorks">Read the scores and see how Linux acceleration works</button>
-      <a href="#audio-guide">Listen to the explanation</a>
+      <a href="#gain">Try the curve</a>
+      <button type="button" id="openHowItWorks">Score guide</button>
+      <a href="#audio-guide">Listen (3:02)</a>
     </div>
     <div id="msg">Loading…</div>
     <section class="audio-guide" id="audio-guide" aria-label="Spoken audio explainer">
       <div class="audio-guide-head">
-        <span class="audio-guide-title">Audio Explainer <span class="audio-guide-badge">3:02 &middot; 3 chapters</span></span>
+        <h2 class="audio-guide-title">Audio guide <span class="audio-guide-badge">3:02 &middot; 3 chapters</span></h2>
         <span class="audio-guide-meta" id="audioResumeNote">Spoken overview &middot; English</span>
       </div>
       <p><strong>Try a pair before listening.</strong> Use Close Tracking on one seed for A and B. If B feels worse, check the timing of both rounds before changing the cap.</p>
@@ -338,7 +366,7 @@
       <div class="audio-controls-row">
         <button type="button" class="audio-btn" id="audioBack15">-15s</button>
         <button type="button" class="audio-btn" id="audioFwd30">+30s</button>
-        <button type="button" class="audio-btn" id="audioSpeedBtn" aria-label="Playback speed">Speed: 1x</button>
+        <button type="button" class="audio-btn" id="audioSpeedBtn">Speed: 1x</button>
       </div>
       <div class="audio-chapters" role="group" aria-label="Audio chapters">
         <button type="button" class="audio-ch-btn active" data-start="0"><span class="audio-ch-time">0:00</span>Why Wayland games ignore compositor curves</button>
@@ -433,6 +461,7 @@ sed 's/^cap = 1[.]5$/cap = 1.8/' config.default | ./accel-proxy --config /dev/st
       </div>
     </details>
     <footer class="panel-links">
+      <a href="#abPanel">Back to the experiment</a>
       <a href="https://lennertvhoy.github.io/Lenny_Guides/interactive/">Explore more labs</a>
       <a href="https://github.com/lennertvhoy/wayland-raw-accel">Wayland mouse tool for Linux on GitHub</a>
     </footer>
@@ -485,6 +514,20 @@ let scale = 1, yaw = 0, pitch = 0, state = 'intro', trial = null, phase = null, 
 let SCEN = DEFAULT_SCEN, ads = false, me = null, enemy = null, simT = 0, lastChanges = 0, changeT = -1;
 let traceH = [], traceV = [], traceT = 0, lastRound = null, sessionRounds = [], drawError = null;   // the live aim traces, the round that just ended, the rounds so far
 const num = (v, d = 1) => (v == null || Number.isNaN(v) ? '-' : v.toFixed(d));          // null-safe numbers for the readouts
+const themeButton = document.getElementById('theme-toggle');
+function themeLabel() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'Dark' : 'Light';
+  themeButton.querySelector('.theme-label').textContent = next;
+  themeButton.setAttribute('aria-label', 'Switch to ' + next.toLowerCase() + ' theme');
+}
+themeLabel();
+themeButton.addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem('lvh-theme', root.dataset.theme); } catch {}
+  themeLabel();
+});
+
 const KEYMAP = { KeyA: 'a', KeyD: 'd', KeyC: 'crouch', ControlLeft: 'crouch', Space: 'jump' };
 
 if (openHowBtn && howItWorksEl) {
@@ -499,7 +542,8 @@ if (openHowBtn && howItWorksEl) {
   openHowBtn.addEventListener('click', e => {
     e.stopPropagation();
     howItWorksEl.open = true;
-    howItWorksEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    howItWorksEl.querySelector('summary').focus({ preventScroll: true });
+    howItWorksEl.scrollIntoView({ block: 'start' });
   });
 }
 
@@ -726,16 +770,17 @@ async function post(path, body) {
   return r.json();
 }
 
-function show(html) { msg.innerHTML = html; panel.style.display = 'flex'; const tb = getTopbar(); if (tb) tb.style.display = 'block'; }
-function hide() { panel.style.display = 'none'; const tb = getTopbar(); if (tb) tb.style.display = 'none'; }
+function show(html) { msg.innerHTML = html; cv.classList.remove('playing'); panel.style.display = 'block'; const tb = getTopbar(); if (tb) tb.style.display = 'block'; }
+function hide() { cv.classList.add('playing'); panel.style.display = 'none'; const tb = getTopbar(); if (tb) tb.style.display = 'none'; }
 
 function isTouchOrNoPointerLock() {
   const noLock = typeof cv.requestPointerLock !== 'function';
-  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const coarse = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
   return noLock || coarse;
 }
 
 async function lock() {
+  const previousMode = unadjustedLock;
   unadjustedLock = false;
   try {
     const request = cv.requestPointerLock({ unadjustedMovement: true });
@@ -743,7 +788,8 @@ async function lock() {
     // Older implementations can ignore the option and return void.
     unadjustedLock = !!request && typeof request.then === 'function';
   } catch (e) {
-    await cv.requestPointerLock();
+    try { await cv.requestPointerLock(); }
+    catch (err) { unadjustedLock = previousMode; throw err; }
   }
 }
 
@@ -885,7 +931,7 @@ function frame(t) {
     if (stats.time >= TRIAL_S) finishTrial();
   }
   try {
-    draw();
+    if (!standalone || state === 'running') draw();
   } catch (e) {                                     // a drawing bug must never freeze the drill: keep the loop alive
     if (!drawError) { drawError = e; console.error('draw failed', e); }
     g.fillStyle = '#e4572e'; g.font = `${14 * devicePixelRatio}px system-ui, sans-serif`; g.textAlign = 'left';
@@ -929,14 +975,15 @@ function roundSummary() {
   if (!lastRound) return '';
   const pct = v => (v == null ? '-' : `${(100 * v).toFixed(1)}%`);
   const one = r => {
-    const bits = [`on ${pct(r.on_target)}`, `err h ${num(r.err_h_deg)}° v ${num(r.err_v_deg)}°`];
+    const bits = [`${pct(r.on_target)} on target`, `mean error ${num(r.err_h_deg)}° horizontal, ${num(r.err_v_deg)}° vertical`];
     if (r.dist != null) bits.push(`target ${num(r.dist)} m${r.tgt_speed ? ` at ${num(r.tgt_speed)} m/s` : ''}`);
     if (r.hit_on_me != null) bits.push(`${pct(r.hit_on_me)} hit on you`);
     if (r.changes_per_s != null) bits.push(`${num(r.changes_per_s)} ch/s, ${pct(r.still_frac)} under 0.6 m/s`);
     if (r.tap_rate != null) bits.push(`pace ${num(r.tap_rate, 2)} taps/s, flick ${num(r.tap_press_ms, 0)} ms, rhythm ${num(r.rhythm_cv, 2)}`);
     if (r.key_none_frac != null) bits.push(`keys ${pct(r.key_one_frac)} one / ${pct(r.key_both_frac)} both / ${pct(r.key_none_frac)} none`);
     if (r.drift_m != null) bits.push(`drift ${num(r.drift_m)} m, ${pct(r.out_frac)} outside a 12 m room`);
-    if (r.acquire_s != null) bits.push(`flick ${num(r.acquire_s, 2)} s, ${r.flick_hits ?? '-'}/${r.flick_targets ?? '-'}`);
+    if (r.acquire_s != null) bits.push(`acquire ${num(r.acquire_s, 2)} s`);
+    if (r.flick_targets != null) bits.push(`${r.flick_hits ?? '-'}/${r.flick_targets} flicks hit`);
     return bits.join(' · ');
   };
   const done = standalone ? sessionRounds.filter(r => r.arm === lastRound.arm && matchesSettings(r)) : sessionRounds;
@@ -1026,7 +1073,7 @@ async function finishTrial() {
     if (abAutoAlternate) abArm = abArm === 'A' ? 'B' : 'A';
     document.exitPointerLock();
     state = 'intro';
-    renderStandaloneIntro();
+    renderStandaloneIntro('#scoreTitle');
     return;
   }
   await post('/result', body);
@@ -1043,7 +1090,7 @@ document.addEventListener('mouseup', e => {
   if (e.button === 0 && stats) stats.firing = false;
   if (e.button === 2) ads = false;
 });
-document.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // The physical key state, tracked whatever the pointer lock does. A key held across the end of a trial never produces a
 // new keydown, so the lock-gated handler alone would start the next round with the key "up" and the player stopped.
@@ -1199,133 +1246,139 @@ function exportTrialsCsv() {
   downloadBlob(`wayland-raw-accel-ab-seed-${seed}.csv`, TrackPath.trialsToCsv(sessionRounds), 'text/csv;charset=utf-8');
 }
 
+let probeSpeed = 60;
+function curveMaxSpeed() {
+  const { offset_cm_s, ramp_cm_s } = abAccelCfg;
+  return Math.max(120, Math.ceil((offset_cm_s + ramp_cm_s * 2.1) / 20) * 20);
+}
+
+// Shared coordinates for the curve and the movable speed marker.
+function sx(speed) { return 54 + speed / curveMaxSpeed() * 330; }
+function curveMaxGain() { return Math.max(1.75, Math.ceil((abAccelCfg.cap + 0.15) * 4) / 4); }
+function sy(gain) { return 141 - (gain - 1) / (curveMaxGain() - 1) * 117; }
+
 function curvePreviewHtml() {
-  const dpi = Math.max(100, abAccelCfg.dpi || 1600);
-  const offset = Math.max(0, abAccelCfg.offset_cm_s || 0);
-  const ramp = Math.max(1, abAccelCfg.ramp_cm_s || 35);
-  const cap = Math.max(1.0, abAccelCfg.cap || 1.5);
-  const maxSpeed = Math.max(120, Math.ceil((offset + ramp * 2.1) / 20) * 20);
-  const yMin = 0.85;
-  const yMax = Math.max(1.75, Math.ceil((cap + 0.15) * 4) / 4);
-  const W = 500, H = 132;
-  const padL = 42, padR = 14, padT = 14, padB = 26;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
-  const sx = v => padL + (v / maxSpeed) * plotW;
-  const sy = gVal => padT + (1 - (gVal - yMin) / (yMax - yMin)) * plotH;
-
-  const steps = 64;
-  const pts = [];
-  for (let i = 0; i <= steps; i++) {
-    const v = (i / steps) * maxSpeed;
-    const gain = TrackPath.classicCurveGain(v, abAccelCfg);
-    pts.push(`${sx(v).toFixed(1)},${sy(gain).toFixed(1)}`);
-  }
-  const baseY = sy(1.0);
-  const capY = sy(cap);
-  const offX = sx(Math.min(offset, maxSpeed));
-  const areaPts = `${padL.toFixed(1)},${baseY.toFixed(1)} ${pts.join(' ')} ${(padL + plotW).toFixed(1)},${baseY.toFixed(1)}`;
-
-  const xTicks = [0, Math.round(maxSpeed * 0.25), Math.round(maxSpeed * 0.5), Math.round(maxSpeed * 0.75), maxSpeed];
-  const xTickSvg = xTicks.map((v, i) => {
-    const x = sx(v).toFixed(1);
-    const isLast = i === xTicks.length - 1;
-    const anchor = isLast ? 'end' : 'middle';
-    const label = isLast ? `${v} cm/s` : `${v}`;
-    return `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="#262738" stroke-width="1"/>` +
-           `<text x="${x}" y="${H - 7}" fill="#9399b2" font-size="10" text-anchor="${anchor}">${label}</text>`;
+  const yMax = curveMaxGain();
+  const { offset_cm_s: offset, cap } = abAccelCfg;
+  const maxSpeed = curveMaxSpeed();
+  const points = Array.from({length: 129}, (_, i) => {
+    const v = maxSpeed * i / 128;
+    return sx(v).toFixed(2) + ',' + sy(TrackPath.classicCurveGain(v, abAccelCfg)).toFixed(2);
+  }).join(' ');
+  const ticks = [0, .25, .5, .75, 1].map(f => {
+    const x = sx(maxSpeed * f);
+    return `<path d="M${x} 24 V141" stroke="var(--border)"/>
+      <text x="${x}" y="167" text-anchor="middle">${maxSpeed * f}</text>`;
+  }).join('') + [1, (1 + yMax) / 2, yMax].map(gain => {
+    const y = sy(gain);
+    return `<path d="M54 ${y} H384" stroke="var(--border)"/>
+      <text x="48" y="${y + 5}" text-anchor="end">${gain.toFixed(2)}×</text>`;
   }).join('');
+  const capLine = cap > 1 ? `<path d="M54 ${sy(cap)} H384" stroke="var(--gold)" stroke-dasharray="4 4"/>` : '';
+  return `<div id="curvePreview" class="curve-preview">
+    <div class="curve-legend"><span><i class="curve-swatch"></i>A · fixed at 1×</span>
+      <span><i class="curve-swatch"></i>B · up to ${cap.toFixed(2)}×</span></div>
+    <svg viewBox="0 0 402 182" role="img" aria-label="Sensitivity multiplier by hand speed in centimetres per second. A stays at 1. B has an offset of ${offset} and a cap of ${cap}." fill="var(--dim)" font-size="15">
+      ${ticks}${capLine}
+      <polygon points="54,141 ${points} 384,141" fill="var(--rose-soft)"/>
+      <path d="M${sx(offset)} 24 V141" stroke="var(--dim)" stroke-dasharray="3 4"/>
+      <text x="${sx(offset)}" y="15" text-anchor="${offset > maxSpeed / 2 ? 'end' : 'start'}">Offset ${offset}</text>
+      <polyline fill="none" stroke="var(--accent)" stroke-width="3" points="${points}"/>
+      <path d="M54 141 H384" stroke="var(--foam)" stroke-width="2.5" stroke-dasharray="6 4"/>
+      <g id="probeMarker" fill="var(--accent)" stroke="var(--accent)">
+        <path stroke-width="1.5"/><circle r="5" stroke="var(--paper)" stroke-width="2"/>
+      </g>
+    </svg>
+  </div>`;
+}
 
-  const yMid = Number(((1.0 + yMax) / 2).toFixed(2));
-  const yTicks = [1.0, yMid, Number(yMax.toFixed(2))];
-  const yTickSvg = yTicks.map(v => {
-    const y = sy(v).toFixed(1);
-    return `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#262738" stroke-width="1"/>` +
-           `<text x="${padL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" fill="#9399b2" font-size="10" text-anchor="end">${v.toFixed(2)}x</text>`;
-  }).join('');
-
+function updateProbe() {
+  const slider = msg.querySelector('#probe');
+  slider.max = curveMaxSpeed();
+  probeSpeed = Math.min(probeSpeed, Number(slider.max));
+  slider.value = probeSpeed;
+  const gain = TrackPath.classicCurveGain(probeSpeed, abAccelCfg);
+  const x = sx(probeSpeed), y = sy(gain);
+  const marker = msg.querySelector('#probeMarker');
+  marker.setAttribute('transform', `translate(${x},${y})`);
+  marker.querySelector('path').setAttribute('d', `M0 0 V${141 - y}`);
+  const speed = probeSpeed + ' cm/s';
+  msg.querySelector('#probeValue').textContent = speed;
+  const gainLabel = gain.toFixed(2) + '×';
+  const difference = (gain - 1) * 100;
+  const message = abAccelCfg.cap === 1 ? 'Both curves are flat. Raise the cap above 1 to test a speed boost.' :
+    probeSpeed <= abAccelCfg.offset_cm_s ? 'Both settings turn equally far. Move above the offset to see B rise.' :
+    `For the same mouse travel at this speed, B turns ${difference < 0.1 ? 'less than 0.1' : difference.toFixed(1)}% farther than A.`;
+  slider.setAttribute('aria-valuetext', speed + ', B at ' + gainLabel + '. ' + message);
+  const { dpi, offset_cm_s: offset, cap } = abAccelCfg;
+  const baseTravel = 360 * 2.54 / (DEG_PER_COUNT * standaloneSens * dpi);
   const offsetCountsMs = offset * dpi / (1000 * 2.54);
-  const probeSpeed = Math.min(maxSpeed, Math.max(40, Math.round(offset + ramp)));
-  const probeGain = TrackPath.classicCurveGain(probeSpeed, abAccelCfg);
-  const degPerCount = DEG_PER_COUNT * standaloneSens;
-  const cm360Base = (360 / degPerCount) / dpi * 2.54;
-  const cm360Cap = cm360Base / cap;
-
-  return `<div class="curve-preview" id="curvePreview">` +
-    `<div class="curve-preview-head">` +
-    `<strong>Live Gain Curve (Hand Speed in cm/s &rarr; Multiplier)</strong>` +
-    `<span class="curve-legend">` +
-    `<span><i class="curve-swatch" style="background:#94e2d5"></i>Run A 1.00x</span>` +
-    `<span><i class="curve-swatch" style="background:#eba0ac"></i>Run B Accel</span>` +
-    `</span></div>` +
-    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Live gain curve preview for Run B acceleration versus flat 1:1 baseline">` +
-    `${xTickSvg}${yTickSvg}` +
-    `<line x1="${padL}" y1="${baseY.toFixed(1)}" x2="${padL + plotW}" y2="${baseY.toFixed(1)}" stroke="#94e2d5" stroke-width="1.3" stroke-dasharray="4 4"/>` +
-    (cap > 1.005 ? `<line x1="${padL}" y1="${capY.toFixed(1)}" x2="${padL + plotW}" y2="${capY.toFixed(1)}" stroke="#fab387" stroke-width="1" stroke-dasharray="3 4" opacity="0.75"/>` +
-      `<text x="${padL + plotW - 3}" y="${Math.max(padT + 9, capY - 3).toFixed(1)}" fill="#fab387" font-size="10" text-anchor="end">cap ${cap.toFixed(2)}x</text>` : '') +
-    (offset > 0 ? `<line x1="${offX.toFixed(1)}" y1="${padT}" x2="${offX.toFixed(1)}" y2="${padT + plotH}" stroke="#bac2de" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"/>` +
-      `<text x="${Math.min(padL + plotW - 44, offX + 4).toFixed(1)}" y="${padT + 10}" fill="#bac2de" font-size="10">offset ${offset}</text>` : '') +
-    `<polygon points="${areaPts}" fill="rgba(235, 160, 172, 0.14)"/>` +
-    `<polyline fill="none" stroke="#eba0ac" stroke-width="2.3" stroke-linejoin="round" points="${pts.join(' ')}"/>` +
-    `</svg>` +
-    (cap === 1 ? '<div class="curve-caption"><strong>Both curves are flat.</strong> Raise the cap above 1 to test a speed boost.</div>' : '') +
-    `<div class="curve-caption">At <code>${dpi} DPI</code> the offset is <code>${offset} cm/s</code> = <code>${offsetCountsMs.toFixed(1)} counts/ms</code> &middot; at <code>${probeSpeed} cm/s</code> gain = <code>${probeGain.toFixed(2)}x</code> &middot; <code>${cm360Base.toFixed(1)}</code> to <code>${cm360Cap.toFixed(1)} cm/360&deg;</code></div>` +
-    `</div>`;
+  msg.querySelector('#curveCaption').textContent =
+    `At ${dpi} DPI (counts per inch) the offset is ${offset} cm/s (${offsetCountsMs.toFixed(1)} counts per millisecond). A full turn takes ${baseTravel.toFixed(1)} cm at base sensitivity and ${(baseTravel / cap).toFixed(1)} cm at the cap.`;
+  msg.querySelector('#probeResult').textContent = 'B at ' + gainLabel + '. ' + message;
 }
 
 function resultsHtml() {
+  if (!sessionRounds.length) return '';
   const summary = buildAbSummary();
+  const { A_baseline: a, B_accel: b } = summary;
   const curSeed = (abSeed >>> 0) || 1;
   const curLabel = (STANDALONE_SCENARIOS[standaloneKey] || DEFAULT_SCEN).label;
-  if (!sessionRounds.length) return '';
-  const rowFor = (label, cls, s) => s
-    ? `<tr><td><span class="ab-pill ${cls}">${label}</span> (n=${s.n})</td>` +
-      `<td>${num(s.rms_err_deg, 2)}°</td>` +
-      `<td>${s.on_target != null ? (100 * s.on_target).toFixed(1) + '%' : '-'}</td>` +
-      `<td>${num(s.overshoot_count, 1)}</td>` +
-      `<td>${num(s.acquire_s, 2)} s</td>` +
-      `<td>${num(s.frame_p50_ms, 1)} / ${num(s.frame_p95_ms, 1)} / ${num(s.frame_p99_ms, 1)}</td></tr>`
-    : `<tr><td><span class="ab-pill ${cls}">${label}</span> (n=0)</td><td colspan="5">No matching rounds</td></tr>`;
-  const tableHtml = `<div class="how-table-wrap"><table class="ab-table"><thead><tr><th>Arm</th><th>RMS error (°)</th><th>On Target</th><th>Horizontal crossings</th><th>Acquire (s)</th><th>Frame p50/p95/p99 ms</th></tr></thead><tbody>` +
-    rowFor('A · Baseline', 'arm-a', summary.A_baseline) +
-    rowFor('B · Accel', 'arm-b', summary.B_accel) +
-    `</tbody></table></div>`;
   const input = unadjustedLock ? 'unadjusted movement requested and accepted' : 'ordinary or unconfirmed movement';
-  const warning = !summary.A_baseline || !summary.B_accel ? ' Run both settings before comparing.' : '';
-  return `<div class="ab-filter-note">Current averages · ${curLabel} · seed ${curSeed} · sensitivity ${standaloneSens} · ${abAccelCfg.dpi} DPI · ${input}. A stays flat. B uses offset ${abAccelCfg.offset_cm_s} cm/s, ramp ${abAccelCfg.ramp_cm_s} cm/s and cap ${abAccelCfg.cap}×.</div>` +
-    `<a href="#howItWorks">How to read errors, crossings and frame times</a>` +
-    tableHtml +
-    `<div class="ab-filter-note">${summary.matched_count} of ${sessionRounds.length} trials match. Both exports include all trials, including ${summary.other_count} with other settings, paths or input modes. Each row counts its own trials (n).${warning}</div>`;
+  const row = (label, key, digits, unit = '', scale = 1) => {
+    const value = r => r && Number.isFinite(r[key]) ? num(r[key] * scale, digits) + unit : key === 'n' ? '0' : '–';
+    return `<tr><th scope="row">${label}</th><td>${value(a)}</td><td>${value(b)}</td></tr>`;
+  };
+  let advice;
+  if (!a || !b) {
+    advice = !a && !b ? 'No matching rounds. Start a new pair or restore the earlier settings.' :
+      `Run ${a ? 'B' : 'A'} with the same settings to complete the comparison.`;
+  } else if (abAccelCfg.cap === 1) {
+    advice = 'Both curves are flat. Differences here show how much your runs can vary with no speed boost.';
+  } else {
+    // Use the precision shown in the table for the comparison.
+    const points = Number(num(b.on_target * 100)) - Number(num(a.on_target * 100));
+    const err = Number(num(b.rms_err_deg, 2)) - Number(num(a.rms_err_deg, 2));
+    const delta = (n, digits, unit, up, down) => n === 0 ? 'about the same' :
+      Math.abs(n).toFixed(digits) + (Math.abs(n).toFixed(digits) === '1.0' && unit === ' percentage points' ? ' percentage point' : unit) + ' ' + (n > 0 ? up : down);
+    advice = `Compared with A, B’s time on target was ${delta(points, 1, ' percentage points', 'higher', 'lower')} and its RMS error was ${delta(err, 2, '°', 'higher', 'lower')}. ` +
+      (a.n !== b.n ? 'The counts differ. Run ' + (a.n < b.n ? 'A' : 'B') + ' again before drawing conclusions.' :
+      'Check frame times and repeat in reverse order. If the advantage changes sides, there’s no clear preference.');
+  }
+  return `<h2 id="scoreTitle" tabindex="-1">Compare your rounds</h2>
+    <p>More time on target means steadier contact. Lower root mean square (RMS) error means you stayed closer to the centre, with extra weight on large misses.</p>
+    <p><strong>${advice}</strong> <a href="#rounds">Back to round settings</a></p>
+    <p class="ab-filter-note">Current averages · ${curLabel} · seed ${curSeed} · sensitivity ${standaloneSens} · ${abAccelCfg.dpi} DPI · ${input}. A stays flat. B uses offset ${abAccelCfg.offset_cm_s} cm/s, ramp ${abAccelCfg.ramp_cm_s} cm/s and cap ${abAccelCfg.cap}×.</p>
+    <a href="#howItWorks">How to read errors, crossings and frame times</a>
+    <table class="ab-table"><thead><tr><th scope="col">Measure</th><th scope="col" class="arm-a">A · Baseline</th><th scope="col" class="arm-b">B · Accel</th></tr></thead><tbody>
+      ${row('Matching rounds','n',0)}
+      ${row('On Target','on_target',1,'%',100)}
+      ${row('RMS error','rms_err_deg',2,'°')}
+      ${row('Horizontal crossings','overshoot_count',1)}
+      ${row('Acquire','acquire_s',2,' s')}
+      ${[50,95,99].map(p=>row('Frame p'+p,'frame_p'+p+'_ms',1,' ms')).join('')}
+    </tbody></table>
+    <p class="ab-filter-note">Matching trials · ${summary.matched_count} of ${sessionRounds.length}. A dash means no measurement. Both exports include all trials.${summary.other_count ? ' The table leaves out ' + summary.other_count + ' with different settings, paths or input modes.' : ''}</p>`;
 }
 
-function abPanelHtml() {
-  const hasRounds = sessionRounds.length > 0;
-  const curSeed = (abSeed >>> 0) || 1;
-  return `<div class="ab-panel" id="abPanel">` +
-    `<div class="ab-header"><span class="ab-title">Compare A and B on one path</span>` +
-    `<span>Recorded: <code>${sessionRounds.length}</code> trial${sessionRounds.length === 1 ? '' : 's'}</span></div>` +
-    `<div class="ab-row">` +
-    `<button type="button" id="armA" class="${abArm === 'A' ? 'active' : ''}">Run A · Baseline (1:1)</button>` +
-    `<button type="button" id="armB" class="${abArm === 'B' ? 'active' : ''}">Run B · Accel Curve</button>` +
-    `<label><input type="checkbox" id="autoAlt" ${abAutoAlternate ? 'checked' : ''}> Auto-alternate A ↔ B</label>` +
-    `</div>` +
-    `<div class="ab-row">` +
-    `<label for="seedInput">Seed: <input id="seedInput" type="number" min="1" max="4294967295" step="1" value="${curSeed}"></label>` +
-    `<button type="button" id="newSeed">Randomize Seed</button>` +
-    `<label for="cfgDpi">DPI: <input id="cfgDpi" class="tiny" type="number" min="100" max="32000" step="100" value="${abAccelCfg.dpi}"></label>` +
-    `<label for="cfgOffset">Offset: <input id="cfgOffset" class="tiny" type="number" min="0" max="200" step="1" value="${abAccelCfg.offset_cm_s}"> cm/s</label>` +
-    `<label for="cfgRamp" title="Acceleration width: smaller values accelerate faster after the offset">Accel ramp: <input id="cfgRamp" class="tiny" type="number" min="5" max="200" step="1" value="${abAccelCfg.ramp_cm_s}"> cm/s</label>` +
-    `<label for="cfgCap">Cap: <input id="cfgCap" class="tiny" type="number" min="1" max="4" step="0.05" value="${abAccelCfg.cap}">x</label>` +
-    `</div>` +
-    `<div class="ab-help">Offset = hand speed where boost begins &middot; Ramp = how gradually it rises &middot; Cap = max multiplier &middot; Set DPI to match your mouse.</div>` +
-    curvePreviewHtml() +
-    `<div class="ab-row">` +
-    `<button type="button" id="exportJson" ${hasRounds ? '' : 'disabled'}>Export Trial JSON</button>` +
-    `<button type="button" id="exportCsv" ${hasRounds ? '' : 'disabled'}>Export Trial CSV</button>` +
-    `<button type="button" id="resetTrials" ${hasRounds ? '' : 'disabled'}>Clear Trials</button>` +
-    `<span>A seed repeats the starting conditions. Frame timing and your actions can change how the path unfolds.</span>` +
-    `</div>` +
-    `<div id="abResults" aria-live="polite">${resultsHtml()}</div>` +
-    `</div>`;
+function gainHtml() {
+  return `<section id="gain" aria-labelledby="gainTitle">
+    <h2 id="gainTitle">What does speed change?</h2>
+    <p>Move the slider from a slow glide to a fast swipe. The graph shows how hand speed in centimetres per second (cm/s) multiplies sensitivity.</p>
+    ${curvePreviewHtml()}
+    <label class="speed-label" for="probe">Hand speed <span id="probeValue"></span></label>
+    <input type="range" min="0" step="1" id="probe">
+    <p id="probeResult"></p>
+    <p class="curve-caption" id="curveCaption"></p>
+    <h3>Tune the curve for B</h3>
+    <p class="ab-help">Boost starts at the offset. A larger ramp slows the rise towards the cap. The gold line marks that limit when the cap exceeds 1.</p>
+    <div class="ab-row curve-fields">
+      <label for="cfgOffset">Offset <input id="cfgOffset" class="tiny" type="number" min="0" max="200" step="1" value="${abAccelCfg.offset_cm_s}"> cm/s</label>
+      <label for="cfgRamp">Ramp <input id="cfgRamp" class="tiny" type="number" min="5" max="200" step="1" value="${abAccelCfg.ramp_cm_s}"> cm/s</label>
+      <label for="cfgCap">Cap <input id="cfgCap" class="tiny" type="number" min="1" max="4" step="0.05" value="${abAccelCfg.cap}">×</label>
+    </div>
+    <p class="ab-help">Set the cap to 1. What happens to the two lines? Restore 1.5 and try a speed below the offset. <a href="#gain">Check the graph</a></p>
+  </section>`;
 }
 
 function scenarioControlsLegend(key) {
@@ -1334,7 +1387,7 @@ function scenarioControlsLegend(key) {
     long: 'Move mouse smoothly to track the distant, slowly strafing target · Esc = release cursor.',
     flick: 'Snap quickly to each new target and hold steady until the next spawns · Esc = release cursor.',
     recoil: 'Hold Left click = fire (pull down to counter recoil) · Right click = aim down sights (ADS) · Recenter mouse during reloads · Esc = release cursor.',
-    duel: 'Left click = fire · Right click = aim down sights (ADS) · A/D = strafe (SOCD simultaneous opposing key input, last-input priority) · C/Ctrl = crouch · Space = jump · Esc = release cursor.',
+    duel: 'Hold left click = fire · Right click = aim down sights (ADS) · A/D = strafe (SOCD simultaneous opposing key input, last-input priority) · C/Ctrl = crouch · Space = jump · Esc = release cursor.',
   };
   return `<div class="scen-controls-hint" id="scenControlsHint"><strong>Controls:</strong> ${legends[key] || legends.close}</div>`;
 }
@@ -1358,7 +1411,7 @@ function scenarioMathHtml(key, sens) {
     : 'Run A Baseline (flat 1:1)';
   return `<div class="math-readout" id="mathReadout">` +
     `<div><b>${s.label}</b> · ${TRIAL_S} s · target at <code>${dist}</code> (${motion})${s.recoil ? ` · ${s.recoil.rpm} RPM recoil` : ''}</div>` +
-    `<div>Active arm: <code>${armDesc}</code> · <code>${degPerCount.toFixed(4)}°/count</code> (~<code>${cm360AtDpi.toFixed(1)} cm/360°</code> at ${abAccelCfg.dpi} DPI)</div>` +
+    `<div>Next round · <code>${armDesc}</code> · <code>${degPerCount.toFixed(4)}°/count</code> (~<code>${cm360AtDpi.toFixed(1)} cm/360°</code> at ${abAccelCfg.dpi} DPI)</div>` +
     `</div>`;
 }
 
@@ -1369,47 +1422,85 @@ function refreshLivePreview() {
   if (recent) recent.innerHTML = roundSummary();
   const prev = msg.querySelector('#curvePreview');
   if (prev) prev.outerHTML = curvePreviewHtml();
+  updateProbe();
+  const seedLabel = msg.querySelector('#seedReadout');
+  if (seedLabel) seedLabel.textContent = abSeed;
   const readout = msg.querySelector('#mathReadout');
   if (readout) readout.outerHTML = scenarioMathHtml(standaloneKey, standaloneSens);
   const lbl = msg.querySelector('#sensVal');
   if (lbl) lbl.textContent = sensDisplayText(standaloneSens);
 }
 
-function renderStandaloneIntro() {
+function renderStandaloneIntro(focusId) {
   const touchOnly = isTouchOrNoPointerLock();
+  const curSeed = (abSeed >>> 0) || 1;
   const btns = Object.entries(STANDALONE_SCENARIOS).map(([k, s]) =>
-    `<button type="button" data-scen="${k}" class="${k === standaloneKey ? 'active' : ''}">${s.label}</button>`
+    `<button type="button" data-scen="${k}" aria-pressed="${k === standaloneKey}" class="${k === standaloneKey ? 'active' : ''}">${s.label}</button>`
   ).join('');
   const mobileNotice = touchOnly
-    ? `<div class="mobile-banner"><strong>Desktop mouse required for live rounds:</strong> Browser Pointer Lock needs a desktop mouse and keyboard (<code>Esc</code> releases the cursor). You can still tune the gain curve below, read the <a href="#howItWorks" id="mobileGuideLink">architecture guide</a>, or inspect the <a href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">GitHub repository</a>.</div>`
+    ? `<p class="mobile-banner">For live rounds, use a desktop browser with a mouse and keyboard on Windows, macOS or Linux. Pointer Lock captures the mouse until you press Esc. See the <a href="#howItWorks" id="mobileGuideLink">architecture guide</a> or the <a href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">GitHub repository</a>.</p>`
     : '';
   const armTag = abArm === 'B' ? 'Run B · Accel' : 'Run A · Baseline';
-  const startPrompt = touchOnly
-    ? `<p class="small">Open this page on a desktop browser with a mouse to run live 20 s Pointer Lock rounds.</p>`
-    : `<div class="start-row"><button type="button" id="startRoundBtn" class="start-btn">Start 20s Round (${armTag})</button>` +
-      `<span class="small">Seed ${(abSeed >>> 0) || 1} &middot; Press Esc anytime to release the cursor.</span></div>`;
-  show(
-    mobileNotice +
-    `<div class="controls">${btns}</div>` +
-    scenarioControlsLegend(standaloneKey) +
-    `<div class="sens-row"><label for="sens">Base sensitivity (cm/360° shows travel per turn)</label>` +
-    `<input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}">` +
-    `<span id="sensVal">${sensDisplayText(standaloneSens)}</span></div>` +
-    startPrompt +
-    `<div id="inputMode" class="small" role="status">${!lastRound ? '' : lastRound.browser.unadjustedMovement
+  const startPrompt = touchOnly ? '' :
+    `<div class="start-row"><button type="button" id="startRoundBtn" class="start-btn">Start 20s Round (${armTag})</button>
+       <span class="small">Seed <span id="seedReadout">${curSeed}</span> · Press Esc anytime to release the cursor.</span></div>`;
+  const rounds = `<section id="rounds" aria-labelledby="roundTitle">
+    <h2 id="roundTitle">${touchOnly ? 'Plan a desktop round' : 'Try a matched pair'}</h2>
+    ${mobileNotice}
+    <div class="controls" role="group" aria-label="Scenario">${btns}</div>
+    ${scenarioControlsLegend(standaloneKey)}
+    <div class="ab-row" role="group" aria-label="Next round">
+      <button type="button" id="armA" aria-pressed="${abArm === 'A'}" class="${abArm === 'A' ? 'active' : ''}">Run A · Baseline (1:1)</button>
+      <button type="button" id="armB" aria-pressed="${abArm === 'B'}" class="${abArm === 'B' ? 'active' : ''}">Run B · Accel Curve</button>
+      <label><input type="checkbox" id="autoAlt" ${abAutoAlternate ? 'checked' : ''}> Auto-alternate A ↔ B</label>
+    </div>
+    ${startPrompt}
+    <div id="inputMode" class="small" role="status">${!lastRound ? '' : lastRound.browser.unadjustedMovement
       ? 'Last round · Browser accepted the unadjusted movement request.'
-      : 'Last round · Ordinary or unconfirmed movement. Keep system settings fixed. Treat speeds and distances as estimates.'}</div>` +
-    `<p class="small">Try 3–5 pairs. Choose A then B, then start the next pair with B. Check frame times and repeat on a new seed.</p>` +
-    abPanelHtml() +
-    scenarioMathHtml(standaloneKey, standaloneSens) +
-    `<div id="recentRounds">${roundSummary()}</div>`
-  );
+      : 'Last round · Ordinary or unconfirmed movement. Keep system settings fixed. Treat speeds and distances as estimates.'}</div>
+    <h3>Keep both rounds comparable</h3>
+    <p class="ab-help">Keep the scenario, seed (path number), base sensitivity and mouse resolution (DPI, counts per inch) fixed. Set DPI to match your mouse. A seed repeats the starting conditions. Timing and your actions can change the path.</p>
+    <div class="sens-row"><label for="sens">Base sensitivity (cm/360° shows travel per turn)</label>
+      <input id="sens" type="range" min="1" max="30" step="0.5" value="${standaloneSens}" aria-describedby="sensVal">
+      <span id="sensVal">${sensDisplayText(standaloneSens)}</span></div>
+    <div class="ab-row">
+      <label for="seedInput">Seed <input id="seedInput" type="number" min="1" max="4294967295" step="1" value="${curSeed}"></label>
+      <button type="button" id="newSeed">Randomize Seed</button>
+      <label for="cfgDpi">DPI <input id="cfgDpi" class="tiny" type="number" min="100" max="32000" step="100" value="${abAccelCfg.dpi}"></label>
+    </div>
+    ${scenarioMathHtml(standaloneKey, standaloneSens)}
+    <p class="ab-help">Turn off system and driver acceleration to avoid applying two curves. With ordinary movement, system scaling may still affect both runs. Compare only runs with the same input mode.</p>
+    <p class="ab-help">Try 3–5 pairs. Choose A then B, then start the next pair with B. Check frame times and repeat on a new seed.</p>
+  </section>`;
+  const hasRounds = sessionRounds.length > 0;
+  const session = `<section class="session" aria-label="Session results">
+    <div id="abResults" aria-live="polite">${resultsHtml()}</div>
+    <div id="recentRounds">${roundSummary()}</div>
+    <div class="ab-row">
+      <span>Recorded · ${sessionRounds.length} trial${sessionRounds.length === 1 ? '' : 's'}</span>
+      <button type="button" id="exportJson" ${hasRounds ? '' : 'disabled'}>Export Trial JSON</button>
+      <button type="button" id="exportCsv" ${hasRounds ? '' : 'disabled'}>Export Trial CSV</button>
+      <button type="button" id="resetTrials" ${hasRounds ? '' : 'disabled'}>Clear Trials</button>
+    </div>
+  </section>`;
+  const setup = `<div class="ab-panel" id="abPanel">${touchOnly ? gainHtml() + rounds : rounds + gainHtml()}</div>`;
+  show(hasRounds ? session + setup : setup + session);
+  document.querySelector('.desktop-hint').hidden = touchOnly;
+  document.querySelector('.touch-hint').hidden = !touchOnly;
+  const probe = msg.querySelector('#probe');
+  probe.addEventListener('input', () => { probeSpeed = Number(probe.value); updateProbe(); });
+  updateProbe();
+  const focusTarget = focusId && msg.querySelector(focusId);
+  if (focusTarget) {
+    focusTarget.focus({preventScroll:true});
+    focusTarget.scrollIntoView({block: focusId === '#scoreTitle' ? 'start' : 'nearest'});
+  }
   const stop = e => e.stopPropagation();
   msg.querySelectorAll('button[data-scen]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
       standaloneKey = btn.dataset.scen;
-      renderStandaloneIntro();
+      renderStandaloneIntro('[data-scen="' + standaloneKey + '"]');
     });
   });
   const startBtn = msg.querySelector('#startRoundBtn');
@@ -1434,22 +1525,22 @@ function renderStandaloneIntro() {
     const el = msg.querySelector(id);
     if (el) el.addEventListener('click', e => { e.stopPropagation(); fn(); });
   };
-  bindBtn('#armA', () => { abArm = 'A'; renderStandaloneIntro(); });
-  bindBtn('#armB', () => { abArm = 'B'; renderStandaloneIntro(); });
+  bindBtn('#armA', () => { abArm = 'A'; renderStandaloneIntro('#armA'); });
+  bindBtn('#armB', () => { abArm = 'B'; renderStandaloneIntro('#armB'); });
   bindBtn('#newSeed', () => {
     abSeed = ((Date.now() ^ ((Math.random() * 0xffffffff) >>> 0)) >>> 0) || 1;
-    renderStandaloneIntro();
+    renderStandaloneIntro('#newSeed');
   });
   bindBtn('#exportJson', exportTrialsJson);
   bindBtn('#exportCsv', exportTrialsCsv);
-  bindBtn('#resetTrials', () => { sessionRounds = []; lastRound = null; standaloneRound = 0; renderStandaloneIntro(); });
+  bindBtn('#resetTrials', () => { sessionRounds = []; lastRound = null; standaloneRound = 0; renderStandaloneIntro(touchOnly ? '#probe' : '#startRoundBtn'); });
 
   const autoAltEl = msg.querySelector('#autoAlt');
   if (autoAltEl) {
     autoAltEl.addEventListener('click', stop);
     autoAltEl.addEventListener('change', e => { e.stopPropagation(); abAutoAlternate = autoAltEl.checked; });
   }
-  const bindNum = (id, onVal, readValue, rerenderAll) => {
+  const bindNum = (id, onVal, readValue) => {
     const el = msg.querySelector(id);
     if (!el) return;
     el.addEventListener('click', stop);
@@ -1469,16 +1560,15 @@ function renderStandaloneIntro() {
       if (Number.isFinite(v)) {
         onVal(v);
         el.value = String(readValue());
-        if (rerenderAll) renderStandaloneIntro();
-        else refreshLivePreview();
+        refreshLivePreview();
       } else el.value = String(readValue());
     });
   };
-  bindNum('#seedInput', v => { abSeed = Math.min(4294967295, Math.max(1, Math.floor(v))); }, () => abSeed, true);
-  bindNum('#cfgDpi', v => { abAccelCfg.dpi = Math.max(100, Math.min(32000, v)); }, () => abAccelCfg.dpi, false);
-  bindNum('#cfgOffset', v => { abAccelCfg.offset_cm_s = Math.max(0, Math.min(200, v)); }, () => abAccelCfg.offset_cm_s, false);
-  bindNum('#cfgRamp', v => { abAccelCfg.ramp_cm_s = Math.max(5, Math.min(200, v)); }, () => abAccelCfg.ramp_cm_s, false);
-  bindNum('#cfgCap', v => { abAccelCfg.cap = Math.max(1.0, Math.min(4.0, v)); }, () => abAccelCfg.cap, false);
+  bindNum('#seedInput', v => { abSeed = Math.min(4294967295, Math.max(1, Math.floor(v))); }, () => abSeed);
+  bindNum('#cfgDpi', v => { abAccelCfg.dpi = Math.max(100, Math.min(32000, v)); }, () => abAccelCfg.dpi);
+  bindNum('#cfgOffset', v => { abAccelCfg.offset_cm_s = Math.max(0, Math.min(200, v)); }, () => abAccelCfg.offset_cm_s);
+  bindNum('#cfgRamp', v => { abAccelCfg.ramp_cm_s = Math.max(5, Math.min(200, v)); }, () => abAccelCfg.ramp_cm_s);
+  bindNum('#cfgCap', v => { abAccelCfg.cap = Math.max(1.0, Math.min(4.0, v)); }, () => abAccelCfg.cap);
 }
 
 async function launchRound() {
@@ -1529,8 +1619,12 @@ cv.addEventListener('click', launchRound);
       const start = parseFloat(chBtns[i].dataset.start || '0');
       if (t + 0.25 >= start) activeIdx = i;
     }
-    chBtns.forEach((b, i) => b.classList.toggle('active', i === activeIdx));
+    chBtns.forEach((b, i) => {
+      b.classList.toggle('active', i === activeIdx);
+      b.setAttribute('aria-current', i === activeIdx ? 'true' : 'false');
+    });
   };
+  syncChapters();
 
   let savedTime = 0;
   try {
@@ -1620,7 +1714,8 @@ document.addEventListener('pointerlockchange', () => {
     if (standalone) {
       state = 'intro';
       stats = newStats(SCEN); phase = TrackPath.makePath(trial.seed, SCEN); yaw = pitch = 0; resetDuel();
-      renderStandaloneIntro();
+      renderStandaloneIntro('#startRoundBtn');
+      msg.querySelector('#inputMode').textContent = 'Mouse released. This unfinished round was not recorded.';
       return;
     }
     state = 'ready';
