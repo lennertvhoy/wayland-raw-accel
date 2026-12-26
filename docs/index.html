@@ -281,6 +281,12 @@
   .lvh-eco-inner .lvh-eco-links { font-size: 13px; }
   .lvh-eco-links small { font-size: 10px; }
 }
+@media screen and (min-width:1000px){
+
+  .lvh-eco-bar .lvh-eco-inner {display:grid;grid-template-columns:1fr auto 1fr;max-width:1192px;min-height:80px}
+  .lvh-eco-bar .lvh-eco-inner .lvh-eco-links {gap:clamp(1.6rem,3vw,2.85rem);font:500 15px/1.4 Inter,system-ui,sans-serif;}
+  .lvh-eco-bar .lvh-eco-inner .lvh-eco-home {justify-self:start;font:600 24px/1.1 "Times New Roman",serif;letter-spacing:-.037em;white-space:nowrap;}
+}
 @media print {
   .lvh-eco-bar, .lvh-eco-footer { display: none !important; }
 }
