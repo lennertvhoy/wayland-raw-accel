@@ -70,10 +70,11 @@
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, sans-serif; overflow: hidden; }
   .skip-link { position: absolute; left: -9999px; top: 0; background: var(--accent); color: #11111b; padding: 8px 14px; border-radius: 6px; font-weight: 700; font-size: 13px; text-decoration: none; z-index: 200; }
   .skip-link:focus { left: 12px; top: 12px; outline: 2px solid var(--fg); outline-offset: 2px; }
-  canvas { display: block; width: 100vw; height: 100vh; }
-  #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; background: rgba(17, 17, 27, .94); padding: 62px 16px 32px; overflow-y: auto; box-sizing: border-box; }
-  #panel > div { margin: auto 0; max-width: 660px; width: 100%; text-align: center; }
-  #panel h1 { font-size: 24px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  body { display: flex; flex-direction: column; }
+  canvas { position: fixed; inset: 0; display: block; width: 100vw; height: 100vh; }
+  #panel { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; background: rgba(17, 17, 27, .94); padding: 24px 16px 32px; overflow-y: auto; box-sizing: border-box; }
+  #panel > div { margin: 0; max-width: 660px; width: 100%; text-align: center; }
+  #panel h1 { font-size: clamp(26px, 4vw, 36px); margin: 0 0 8px; letter-spacing: -0.01em; }
   #panel h2 { font-size: 16px; margin: 14px 0 4px; color: var(--dim); font-weight: 500; }
   #panel p { color: var(--dim); margin: 6px 0; }
   #panel a { color: var(--amber); text-decoration: underline; text-underline-offset: 2px; }
@@ -87,17 +88,17 @@
   #panel td:first-child, #panel th:first-child { text-align: left; }
   #panel svg { vertical-align: middle; }
   #panel code { color: var(--foam); background: var(--foam-soft); border: 1px solid color-mix(in srgb, var(--foam) 24%, transparent); padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
-  .intro-lead { font-size: 14.5px; line-height: 1.5; color: var(--dim); margin: 0 auto 8px; max-width: 610px; }
-  .scope-note { font-size: 12.5px; line-height: 1.45; color: var(--dim); background: linear-gradient(90deg, var(--foam-soft) 0%, rgba(24, 24, 37, .92) 45%); border: 1px solid color-mix(in srgb, var(--foam) 28%, var(--border)); border-left: 3px solid var(--foam); border-radius: 6px; padding: 8px 12px; margin: 0 auto 12px; max-width: 610px; text-align: left; }
+  #panel .intro-lead, #panel .scope-note { text-align: left; line-height: 1.55; margin: 10px auto; }
+  #panel .scope-note { font-size: 14px; }
   .scope-note strong { color: var(--fg); }
-  .scope-note code { font-size: 11.5px; }
-  .scen-controls-hint { margin: 4px auto 10px; padding: 7px 12px; background: rgba(17, 17, 27, .85); border: 1px solid var(--border); border-left: 3px solid var(--iris); border-radius: 6px; font-size: 12.5px; color: var(--dim); text-align: left; line-height: 1.45; }
+  .scen-controls-hint { margin: 10px 0; text-align: left; line-height: 1.5; font-size: 14px; }
   .scen-controls-hint strong { color: var(--iris); }
   .ab-help { font-size: 11.5px; color: var(--dim); line-height: 1.4; }
   .ab-filter-note { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
-  .panel-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; }
-  .pill-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #1e1e2e; border: 1px solid var(--border); color: var(--fg) !important; text-decoration: none !important; font: 500 12.5px system-ui, sans-serif; cursor: pointer; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
-  .pill-link:hover, .pill-link:focus-visible { border-color: var(--accent); color: var(--accent) !important; background: rgba(235, 160, 172, .10); outline: none; }
+  .panel-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 24px; margin: 6px 0 12px; font-size: 14px; }
+  .panel-links a, .panel-links button { display: inline-flex; align-items: center; min-height: 40px; }
+  .panel-links button { background: none; border: 0; color: var(--amber); text-decoration: underline; text-underline-offset: 2px; font: inherit; padding: 0; cursor: pointer; }
+  .panel-links button:hover { color: var(--accent); }
   .start-row { display: flex; flex-direction: column; align-items: center; gap: 5px; margin: 12px 0 10px; }
   .start-btn { background: var(--accent); color: #11111b; border: 1px solid var(--accent); border-radius: 8px; padding: 11px 24px; font: 700 14.5px system-ui, sans-serif; cursor: pointer; letter-spacing: .01em; transition: filter .15s ease, transform .1s ease; }
   .start-btn:hover, .start-btn:focus-visible { filter: brightness(1.08); outline: 2px solid var(--fg); outline-offset: 2px; }
@@ -112,12 +113,13 @@
   .controls button[data-scen="flick"].active { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); }
   .controls button[data-scen="recoil"]:hover, .controls button[data-scen="duel"]:hover { border-color: var(--iris); color: var(--iris); }
   .controls button[data-scen="recoil"].active, .controls button[data-scen="duel"].active { background: var(--iris-soft); border-color: var(--iris); color: var(--iris); }
-  .sens-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 10px; font-size: 13px; color: var(--dim); }
+  .sens-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 10px; font-size: 13px; color: var(--dim); }
   .sens-row input { width: 150px; accent-color: var(--accent); }
   .math-readout { margin: 10px auto 10px; padding: 10px 14px; background: rgba(24, 24, 37, .9); border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; color: var(--dim); text-align: left; display: grid; gap: 4px; }
   .math-readout code { font-size: 12px; }
-  .mobile-banner { margin: 10px auto 12px; padding: 10px 14px; background: rgba(235, 160, 172, .12); border: 1px solid rgba(235, 160, 172, .42); border-radius: 8px; color: var(--fg); font-size: 13px; text-align: left; line-height: 1.45; }
+  .mobile-banner { margin: 10px auto 16px; color: var(--fg); font-size: 13px; text-align: left; line-height: 1.45; }
   .mobile-banner strong { color: var(--accent); }
+  #panel:has(.mobile-banner) .desktop-hint { display: none; }
   .ab-panel { margin: 10px auto 10px; padding: 12px 14px; background: rgba(24, 24, 37, .94); border: 1px solid var(--border); border-radius: 8px; text-align: left; font-size: 12.5px; color: var(--dim); display: grid; gap: 9px; }
   .ab-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .ab-title { color: var(--fg); font-weight: 600; font-size: 13px; }
@@ -165,7 +167,7 @@
   .how-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .how-table { width: 100%; margin: 4px 0 0 !important; font-size: 12.5px !important; border-top: 1px solid var(--border); }
   .how-table th, .how-table td { padding: 5px 7px !important; text-align: left !important; border-bottom: 1px solid rgba(49, 50, 68, .6); vertical-align: top; }
-  .audio-guide { margin: 14px auto 0; padding: 13px 14px; background: linear-gradient(108deg, var(--gold-soft) 0%, var(--rose-soft) 28%, rgba(24, 24, 37, .96) 65%); border: 1px solid color-mix(in srgb, var(--gold) 32%, var(--border)); border-left: 3px solid var(--gold); border-radius: 8px; text-align: left; font-size: 13px; color: var(--dim); display: grid; gap: 10px; }
+  .audio-guide { margin: 24px auto 0; padding: 18px 0; border-top: 1px solid var(--border); text-align: left; font-size: 13px; color: var(--dim); display: grid; gap: 10px; }
   .audio-guide-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .audio-guide-title { color: var(--fg); font-weight: 600; font-size: 13.5px; display: inline-flex; align-items: center; gap: 7px; }
   .audio-guide-badge { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 7px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); border: 1px solid color-mix(in srgb, var(--gold) 36%, transparent); }
@@ -186,418 +188,104 @@
   .audio-transcript-body { margin-top: 8px; display: grid; gap: 8px; font-size: 12.5px; line-height: 1.55; color: var(--dim); }
   .audio-transcript-body h4 { margin: 4px 0 2px; font-size: 12.5px; color: var(--fg); }
   .audio-transcript-body p { margin: 0; }
+  #msg, .audio-guide, .how-it-works { overflow-wrap: anywhere; }
+  .ab-panel, .audio-guide, .audio-transcript-body, .curve-preview, .math-readout { grid-template-columns: minmax(0, 1fr); }
+  .ab-panel { overflow-x: auto; }
+  .audio-guide audio { max-width: 100%; }
   @media (max-width: 560px) {
-    #panel { padding-top: 64px; }
+    #panel { padding-top: 12px; }
+    .sens-row label { width: 100%; }
   }
 
 /* lvh-ecosystem-nav:start */
-.lvh-eco-bar, .lvh-eco-footer {
+:is(.lvh-eco-bar, .lvh-eco-footer) {
   --lvh-bg: #11111b;
-  --lvh-surface: #181825;
-  --lvh-surface-hover: #313244;
   --lvh-ink: #cdd6f4;
-  --lvh-muted: #bac2de;
-  --lvh-border: #313244;
   --lvh-accent: #eba0ac;
-  --lvh-accent-ink: #11111b;
-  --lvh-accent-soft: rgba(235, 160, 172, 0.16);
-  --lvh-shadow: 0 18px 42px rgba(17, 17, 27, 0.65);
 }
-.lvh-eco-bar {
-  position: relative;
-  z-index: 60;
-  background: var(--lvh-bg);
+.lvh-eco-bar, .lvh-eco-footer {
   color: var(--lvh-ink);
-  border-bottom: 1px solid var(--lvh-border);
-  font-family: "Inter", "Open Sans", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 13px;
-  line-height: 1.35;
-  -webkit-font-smoothing: antialiased;
-}
-.lvh-eco-bar *, .lvh-eco-footer * {
-  box-sizing: border-box;
+  background: var(--lvh-bg);
+  font: 500 15px/1.4 system-ui, sans-serif;
 }
 .lvh-eco-inner {
-  max-width: 1220px;
-  margin: 0 auto;
-  padding: 6px 16px;
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  position: relative;
-}
-.lvh-eco-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  flex-shrink: 0;
-}
-.lvh-eco-home {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--lvh-ink);
-  text-decoration: none;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  padding: 3px 6px 3px 3px;
-  border-radius: 6px;
-  white-space: nowrap;
-}
-.lvh-eco-home:hover, .lvh-eco-home:focus-visible {
-  background: var(--lvh-surface-hover);
-  color: var(--lvh-accent);
-}
-.lvh-eco-home.is-active {
-  color: var(--lvh-accent);
-}
-.lvh-eco-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  background: var(--lvh-accent);
-  color: var(--lvh-accent-ink);
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  flex-shrink: 0;
-}
-.lvh-eco-home-short { display: none; }
-.lvh-eco-sep {
-  display: none;
-  color: var(--lvh-muted);
-  opacity: 0.65;
-}
-.lvh-eco-crumb {
-  display: none;
-  color: var(--lvh-accent);
-  text-decoration: none;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 140px;
-}
-.lvh-eco-links {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: 1 1 auto;
-  justify-content: center;
-  min-width: 0;
-}
-.lvh-eco-links li {
-  margin: 0;
-  padding: 0;
-}
-.lvh-eco-link {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 9px;
-  border-radius: 6px;
-  color: var(--lvh-muted);
-  text-decoration: none;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-.lvh-eco-link:hover, .lvh-eco-link:focus-visible {
-  background: var(--lvh-surface-hover);
-  color: var(--lvh-ink);
-}
-.lvh-eco-link.is-active {
-  background: var(--lvh-accent-soft);
-  color: var(--lvh-accent);
-  font-weight: 700;
-}
-.lvh-eco-menu {
-  position: relative;
-  flex-shrink: 0;
-}
-.lvh-eco-trigger {
-  list-style: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--lvh-border);
-  background: var(--lvh-surface);
-  color: var(--lvh-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-}
-.lvh-eco-trigger::-webkit-details-marker { display: none; }
-.lvh-eco-trigger:hover, .lvh-eco-trigger:focus-visible {
-  border-color: var(--lvh-accent);
-  color: var(--lvh-accent);
-}
-.lvh-eco-menu[open] .lvh-eco-trigger {
-  border-color: var(--lvh-accent);
-  background: var(--lvh-accent-soft);
-  color: var(--lvh-accent);
-}
-.lvh-eco-caret {
-  font-size: 10px;
-  transition: transform 140ms ease;
-}
-.lvh-eco-menu[open] .lvh-eco-caret {
-  transform: rotate(180deg);
-}
-.lvh-eco-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  width: min(640px, calc(100vw - 24px));
-  background: var(--lvh-surface);
-  color: var(--lvh-ink);
-  border: 1px solid var(--lvh-border);
-  border-radius: 10px;
-  box-shadow: var(--lvh-shadow);
-  padding: 14px;
-  z-index: 999;
-  text-align: left;
-}
-.lvh-eco-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--lvh-border);
-}
-.lvh-eco-panel-title {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--lvh-muted);
-}
-.lvh-eco-panel-home {
-  color: var(--lvh-accent);
-  text-decoration: none;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.lvh-eco-panel-home:hover, .lvh-eco-panel-home:focus-visible {
-  text-decoration: underline;
-}
-.lvh-eco-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.lvh-eco-card {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 9px 11px;
-  border-radius: 7px;
-  border: 1px solid var(--lvh-border);
-  background: var(--lvh-bg);
-  color: var(--lvh-ink);
-  text-decoration: none;
-  transition: border-color 120ms ease, background-color 120ms ease;
-}
-.lvh-eco-card:hover, .lvh-eco-card:focus-visible {
-  border-color: var(--lvh-accent);
-  background: var(--lvh-surface-hover);
-}
-.lvh-eco-card.is-active {
-  border-color: var(--lvh-accent);
-  background: var(--lvh-accent-soft);
-}
-.lvh-eco-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.lvh-eco-card-title {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--lvh-ink);
-}
-.lvh-eco-card.is-active .lvh-eco-card-title {
-  color: var(--lvh-accent);
-}
-.lvh-eco-meta {
-  font-size: 11px;
-  color: var(--lvh-muted);
-  white-space: nowrap;
-}
-.lvh-eco-here {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--lvh-accent);
-  color: var(--lvh-accent-ink);
-  white-space: nowrap;
-}
-.lvh-eco-card-desc {
-  font-size: 12px;
-  color: var(--lvh-muted);
-  line-height: 1.4;
-}
-.lvh-eco-shortcuts {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--lvh-border);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  font-size: 12px;
-}
-.lvh-eco-shortcuts-label {
-  color: var(--lvh-muted);
-  font-weight: 600;
-}
-.lvh-eco-shortcut {
-  color: var(--lvh-ink);
-  text-decoration: none;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: var(--lvh-bg);
-  border: 1px solid var(--lvh-border);
-}
-.lvh-eco-shortcut:hover, .lvh-eco-shortcut:focus-visible {
-  border-color: var(--lvh-accent);
-  color: var(--lvh-accent);
-}
-.lvh-eco-bar :focus-visible, .lvh-eco-footer :focus-visible {
-  outline: 2px solid var(--lvh-accent);
-  outline-offset: 2px;
-}
-
-/* Footer cross-site directory */
-.lvh-eco-footer {
-  background: var(--lvh-bg);
-  color: var(--lvh-ink);
-  border-top: 1px solid var(--lvh-border);
-  font-family: "Inter", "Open Sans", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 13px;
-  line-height: 1.45;
-  padding: 24px 16px;
-}
-.lvh-eco-footer-inner {
+  box-sizing: border-box;
   max-width: 1180px;
   margin: 0 auto;
-}
-.lvh-eco-footer-head {
+  padding: 8px clamp(12px, 4vw, 36px);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
-  margin-bottom: 14px;
-}
-.lvh-eco-footer-brand {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--lvh-ink);
-  text-decoration: none;
-}
-.lvh-eco-footer-brand:hover { color: var(--lvh-accent); }
-.lvh-eco-footer-quick {
-  display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
-  font-size: 12.5px;
+  gap: 0 24px;
 }
-.lvh-eco-footer-quick a {
-  color: var(--lvh-muted);
+.lvh-eco-inner a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: .25em;
+  color: inherit;
   text-decoration: none;
-  font-weight: 500;
+  text-underline-offset: .3em;
 }
-.lvh-eco-footer-quick a:hover {
+.lvh-eco-inner .lvh-eco-home {
+  gap: 9px;
+  font-weight: 650;
+}
+.lvh-eco-inner small {
+  font-size: 11px;
+  font-weight: 400;
+}
+.lvh-eco-inner .lvh-eco-links {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: clamp(16px, 3vw, 36px);
+}
+.lvh-eco-links li {
+  padding: 0;
+  margin: 0;
+}
+.lvh-eco-inner a:hover,
+.lvh-eco-inner a[aria-current="location"] {
   color: var(--lvh-accent);
   text-decoration: underline;
 }
-.lvh-eco-footer-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+.lvh-eco-inner a:focus-visible {
+  outline: 2px solid var(--lvh-accent);
+  outline-offset: 1px;
 }
-.lvh-eco-fitem {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 9px 10px;
-  border-radius: 7px;
-  border: 1px solid var(--lvh-border);
-  background: var(--lvh-surface);
-  color: var(--lvh-ink);
-  text-decoration: none;
+@media (max-width: 740px) {
+  .lvh-eco-bar .lvh-eco-inner {
+    justify-content: center;
+    padding: 4px 8px;
+  }
+  .lvh-eco-inner .lvh-eco-links {
+    flex-basis: 100%;
+    gap: 0;
+    font-size: 14px;
+  }
+  .lvh-eco-links li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .lvh-eco-links a {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 0;
+  }
 }
-.lvh-eco-fitem:hover, .lvh-eco-fitem:focus-visible {
-  border-color: var(--lvh-accent);
-  background: var(--lvh-surface-hover);
-}
-.lvh-eco-fitem.is-active {
-  border-color: var(--lvh-accent);
-  background: var(--lvh-accent-soft);
-}
-.lvh-eco-ftitle {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--lvh-ink);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.lvh-eco-fitem.is-active .lvh-eco-ftitle {
-  color: var(--lvh-accent);
-}
-.lvh-eco-fhere {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: var(--lvh-accent);
-  color: var(--lvh-accent-ink);
-}
-.lvh-eco-fdesc {
-  font-size: 11.5px;
-  color: var(--lvh-muted);
-  line-height: 1.38;
-}
-
-@media (max-width: 1060px) {
-  .lvh-eco-links { display: none; }
-  .lvh-eco-sep, .lvh-eco-crumb { display: inline; }
-}
-@media (max-width: 620px) {
-  .lvh-eco-grid { grid-template-columns: 1fr; }
-  .lvh-eco-inner { padding: 6px 12px; }
-}
-@media (max-width: 440px) {
-  .lvh-eco-home-full { display: none; }
-  .lvh-eco-home-short { display: inline; }
+@media (max-width: 359px) {
+  .lvh-eco-inner .lvh-eco-links { font-size: 13px; }
+  .lvh-eco-links small { font-size: 10px; }
 }
 @media print {
   .lvh-eco-bar, .lvh-eco-footer { display: none !important; }
 }
 /* lvh-ecosystem-nav:end */
-.lvh-eco-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 40; width: 100%; }
-.lvh-eco-bar::before { content: ""; display: block; height: 2px; width: 100%; background: linear-gradient(90deg, var(--rose) 0%, var(--iris) 34%, var(--foam) 68%, var(--gold) 100%); }
-.lvh-eco-bar .lvh-eco-inner { width: 100%; max-width: 1220px; }
+.lvh-eco-bar { position: relative; z-index: 1; flex: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
@@ -608,49 +296,27 @@
 <!-- lvh-ecosystem-bar:start -->
 <nav class="lvh-eco-bar" aria-label="Site sections" data-lvh-nav-version="2026-12-13.2" data-lvh-active="labs">
   <div class="lvh-eco-inner">
-    <div class="lvh-eco-left">
-      <a class="lvh-eco-home" href="https://lennertvhoy.github.io/" aria-label="lennertvhoy.github.io Home">
-        <span class="lvh-eco-mark" aria-hidden="true">LV</span>
-        <span class="lvh-eco-home-full">lennertvhoy</span>
-        <span class="lvh-eco-home-short">Home</span>
-      </a>
-      <span class="lvh-eco-sep" aria-hidden="true">/</span><a class="lvh-eco-crumb" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page">Interactive Labs</a>
-    </div>
+    <a class="lvh-eco-home" href="https://lennertvhoy.github.io/" aria-label="Lennert Van Hoyweghen, Home">
+      <span>Lennert Van Hoyweghen</span>
+    </a>
     <ul class="lvh-eco-links">
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/#writing">Writing</a></li>
       <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/Lenny_Guides/">Guides</a></li>
-      <li><a class="lvh-eco-link is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page">Interactive Labs</a></li>
+      <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="location">Labs</a></li>
       <li><a class="lvh-eco-link" href="https://lennertvhoy.github.io/#tools">Tools</a></li>
     </ul>
-    <details class="lvh-eco-menu">
-      <summary class="lvh-eco-trigger"><span>All sections</span><span class="lvh-eco-caret" aria-hidden="true">&#9662;</span></summary>
-      <div class="lvh-eco-panel">
-        <div class="lvh-eco-panel-head">
-          <span class="lvh-eco-panel-title">All of lennertvhoy.github.io</span>
-          <a class="lvh-eco-panel-home" href="https://lennertvhoy.github.io/">Directory Home -&gt;</a>
-        </div>
-        <div class="lvh-eco-grid">
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/Lenny_Guides/"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Guides</span><span class="lvh-eco-meta">EN &amp; NL</span></span><span class="lvh-eco-card-desc">AI agents, Linux, troubleshooting &amp; teaching</span></a>
-          <a class="lvh-eco-card is-active" href="https://lennertvhoy.github.io/Lenny_Guides/interactive/" aria-current="page"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Interactive Labs</span><span class="lvh-eco-here">Here</span></span><span class="lvh-eco-card-desc">4 browser-native engineering simulators</span></a>
-          <a class="lvh-eco-card" href="https://lennertvhoy.github.io/#tools"><span class="lvh-eco-card-top"><span class="lvh-eco-card-title">Tools</span><span class="lvh-eco-meta">Local Tools</span></span><span class="lvh-eco-card-desc">Open-source templates, Linux utilities &amp; local tools</span></a>
-        </div>
-        <div class="lvh-eco-shortcuts">
-          <span class="lvh-eco-shortcuts-label">Quick links:</span>
-          <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/governing-ai-agents/">Governing AI Agents</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/field-notes/tor-routed-agent/">Tor-Routed Agent</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/Lenny_Guides/diagnostics/">Diagnose a Problem</a> <a class="lvh-eco-shortcut" href="https://lennertvhoy.github.io/Lenny_Guides/nl/">Nederlands</a> <a class="lvh-eco-shortcut" href="https://github.com/lennertvhoy">GitHub</a>
-        </div>
-      </div>
-    </details>
   </div>
 </nav>
 <!-- lvh-ecosystem-bar:end -->
 <canvas id="c"></canvas>
-<div id="panel">
+<main id="panel" tabindex="-1">
   <div>
-    <h1>Aim Curve Test</h1>
-    <p class="intro-lead">Raw mouse acceleration scales cursor sensitivity with physical hand speed, keeping slow micro-adjustments steady while speeding up wide turns. This browser benchmark replays identical 20-second target paths so you can test flat 1:1 sensitivity (Run A) against a custom speed curve (Run B) with repeatable numbers.</p>
-    <p class="scope-note"><strong>Scope &amp; setup:</strong> Runs in any desktop browser (Windows, macOS, Linux) by simulating the curve in JavaScript. Turn off OS or driver mouse acceleration while testing so Run B does not double-accelerate. The companion <code>wayland-raw-accel</code> daemon is Linux/Wayland-only (auto-switching requires Hyprland).</p>
+    <h1>Test your mouse acceleration</h1>
+    <p class="intro-lead">Track a moving target for 20 seconds. Run A uses a fixed sensitivity. Run B increases sensitivity as you move the mouse faster. Keep the same seed to repeat the target’s path and compare how long you stay on target.</p>
+    <p class="scope-note">On Windows, macOS or Linux, turn off system and driver acceleration so the curve applies only once. <span class="desktop-hint">Use a desktop browser that can capture your mouse (Pointer Lock). Press Esc to release it.</span></p>
     <div class="panel-links">
-      <a class="pill-link" href="https://github.com/lennertvhoy/wayland-raw-accel" target="_blank" rel="noopener">GitHub Repo (wayland-raw-accel)</a>
-      <button type="button" class="pill-link" id="openHowItWorks">How It Works (evdev &rarr; uinput)</button>
+      <button type="button" id="openHowItWorks">How acceleration works on Linux</button>
+      <a href="#audio-guide">Listen to the explanation</a>
     </div>
     <div id="msg">Loading…</div>
     <section class="audio-guide" id="audio-guide" aria-label="Spoken audio explainer">
@@ -699,7 +365,8 @@
       </summary>
       <div class="how-body">
         <div>
-          <h3>Why Wayland games ignore compositor mouse acceleration</h3>
+          <h3>Why Wayland games ignore desktop mouse acceleration</h3>
+          <p>The browser test runs on its own. The companion program, <code>wayland-raw-accel</code>, runs on Linux desktops using the Wayland display protocol. Automatic switching between games and the desktop requires Hyprland.</p>
           <p>Wayland compositors apply pointer acceleration only to normal desktop cursor movement. Games that lock the mouse (using Wayland's <code>zwp_relative_pointer_v1</code> and <code>zwp_pointer_constraints_v1</code> protocols, or XWayland raw input) read unaccelerated relative deltas straight from <code>libinput</code>, bypassing desktop settings.</p>
         </div>
         <div>
@@ -749,8 +416,12 @@ KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"</code></pre>
         </div>
       </div>
     </details>
+    <footer class="panel-links">
+      <a href="https://lennertvhoy.github.io/Lenny_Guides/interactive/">Explore more labs</a>
+      <a href="https://github.com/lennertvhoy/wayland-raw-accel">Wayland mouse tool for Linux on GitHub</a>
+    </footer>
   </div>
-</div>
+</main>
 <script>window.TRACKTEST_STANDALONE = true;</script>
 <script src="./tracktest-path.js"></script>
 <script>
