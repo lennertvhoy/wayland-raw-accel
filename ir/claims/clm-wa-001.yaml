@@ -1,0 +1,12 @@
+id: clm-wa-001
+statement: Default acceleration parameters live in config.default independently of
+  the browser benchmark page.
+kind: fact
+transferability: general
+reliability: ast_verified
+source_refs:
+- path: config.default
+  selector: '*'
+  sha256: aeda26d7edea491b5084c79c9b30d50c41b0b7bf7565c1134a38a66d063dc785
+last_verified: '2027-01-01'
+adr_ref: docs/adr/0001-deterministic-config-reference.yaml

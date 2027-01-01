@@ -1,0 +1,11 @@
+id: 0001-deterministic-config-reference
+date: '2027-01-01'
+decision: Extract mouse-curve defaults and build rules into a deterministic Tier-1
+  Reference separate from the browser benchmark lab.
+rejected_alternative: Duplicating default constants by hand inside the interactive
+  benchmark HTML.
+failure_prevented: Drift between shipped defaults and benchmark documentation.
+transferable: true
+affects_claims:
+- clm-wa-001
+- clm-wa-002

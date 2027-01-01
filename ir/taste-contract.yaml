@@ -1,0 +1,21 @@
+version: 1
+reader_contract:
+  level: "Adult IT student fluent in Linux CLI and HTTP; zero knowledge of author workstation."
+  register: "Direct, technical, mechanism-first; explain failure modes before mechanisms."
+hard_constraints_max_3:
+  - "Define every domain term on first use or link its prerequisite concept."
+  - "Exclude local hostnames, personal tool names, and ungrounded rationale."
+  - "Open each section with the concrete failure or question the mechanism resolves."
+anchors:
+  golden_exemplars:
+    - path: "exemplars/good-mechanism-section.md"
+      demonstrates: "Failure hook -> invariant -> diagram handoff -> caveat."
+  anti_exemplars:
+    - path: "exemplars/ai-committee-slop.md"
+      demonstrates: "Meta-preamble, hedged transitions, repeating the diagram verbatim."
+deterministic_hooks_do_not_prompt:
+  - banned_aliases_check
+  - hedge_phrase_ratio
+  - undefined_term_dag_check
+  - local_glue_regex_scan
+  - quadrant_mix_classifier

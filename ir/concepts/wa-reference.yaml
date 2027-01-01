@@ -1,0 +1,25 @@
+id: wa-reference
+title: Tier-1 Reference & Provenance
+quadrant: reference
+audience: cold_student
+prerequisites:
+- wa-lab
+canonical_terms:
+- term: default config
+  aliases_banned:
+  - magic values
+claim_ids: &id001
+- clm-wa-001
+- clm-wa-002
+learning_objective: Inspect selector-bound config defaults and Makefile targets.
+page_path: ./
+visual_plan:
+  engine: graphviz
+  purpose: Show Tier-1 Reference & Provenance
+  must_represent_claims: *id001
+assessment_probes:
+- q: What role does Tier-1 Reference & Provenance serve in this site?
+  expected_concept_edge:
+  - wa_reference
+  - supports
+  - cold_reader

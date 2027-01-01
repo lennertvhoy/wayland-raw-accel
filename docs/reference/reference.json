@@ -1,0 +1,70 @@
+{
+  "schema": "pedc-tier1-reference/v1",
+  "site_title": "wayland-raw-accel",
+  "built_at_utc": "2027-01-01 02:33 UTC",
+  "quadrant": "reference",
+  "tier": 1,
+  "llm_prose": false,
+  "counts": {
+    "claims": 2,
+    "general_claims": 2,
+    "local_glue_claims": 0,
+    "concepts": 2,
+    "adrs": 1,
+    "stale_claims": 0,
+    "tier2_rebuild_count": 0
+  },
+  "ordered_concepts": [
+    "wa-lab",
+    "wa-reference"
+  ],
+  "dag_cycles": [],
+  "missing_prerequisites": [],
+  "claims": [
+    {
+      "id": "clm-wa-001",
+      "statement": "Default acceleration parameters live in config.default independently of the browser benchmark page.",
+      "kind": "fact",
+      "transferability": "general",
+      "reliability": "ast_verified",
+      "source_refs": [
+        {
+          "path": "config.default",
+          "selector": "*",
+          "sha256": "aeda26d7edea491b5084c79c9b30d50c41b0b7bf7565c1134a38a66d063dc785"
+        }
+      ],
+      "adr_ref": "docs/adr/0001-deterministic-config-reference.yaml",
+      "last_verified": "2027-01-01",
+      "status": "fresh"
+    },
+    {
+      "id": "clm-wa-002",
+      "statement": "Build and test targets are defined in Makefile and decoupled from the static GitHub Pages documentation.",
+      "kind": "fact",
+      "transferability": "general",
+      "reliability": "ast_verified",
+      "source_refs": [
+        {
+          "path": "Makefile",
+          "selector": "^[a-zA-Z0-9_-]+:",
+          "sha256": "d167d6356cd0f5f4c39191adb292090fa40bb924d50e4488359c9f07663f63a4"
+        }
+      ],
+      "adr_ref": "docs/adr/0001-deterministic-config-reference.yaml",
+      "last_verified": "2027-01-01",
+      "status": "fresh"
+    }
+  ],
+  "adrs": [
+    {
+      "id": "0001-deterministic-config-reference",
+      "decision": "Extract mouse-curve defaults and build rules into a deterministic Tier-1 Reference separate from the browser benchmark lab.",
+      "rejected_alternative": "Duplicating default constants by hand inside the interactive benchmark HTML.",
+      "failure_prevented": "Drift between shipped defaults and benchmark documentation.",
+      "transferable": true,
+      "date": "2027-01-01"
+    }
+  ],
+  "taste_constraints_count": 3
+}

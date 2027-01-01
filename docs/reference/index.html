@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wayland-raw-accel — Reference &amp; Provenance</title>
+<meta name="description" content="Lookup table to verify documented claims against exact source files, detect outdated entries, and follow concept prerequisites.">
+<style>
+
+:root{--bg:#f6f5f1;--surface:#fffdf8;--ink:#1f2428;--muted:#3d4852;--line:#d9d4c7;--accent:#4c3b7a;--accent-soft:#ece8f6;--ok:#14532d;--ok-bg:#dcfce7;--warn:#7c2d12;--warn-bg:#fef3c7;--code-bg:#e7e4db;}
+@media (prefers-color-scheme:dark){:root{--bg:#15181e;--surface:#1d212a;--ink:#e6e8ec;--muted:#cbd5e1;--line:#313744;--accent:#b6a6e6;--accent-soft:#2a2540;--ok:#86efac;--ok-bg:#143322;--warn:#fcd34d;--warn-bg:#3c2a12;--code-bg:#2a303c;}}
+
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 64px;}
+nav{display:flex;flex-wrap:wrap;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:28px;font-size:14px;}
+nav a{color:var(--accent);text-decoration:none;font-weight:600;}
+nav a:hover{text-decoration:underline;}
+h1{font-size:clamp(1.6rem,3vw,2.2rem);line-height:1.2;margin:0 0 10px;}
+h2{font-size:1.3rem;margin:34px 0 10px;}
+.lead{color:var(--muted);max-width:74ch;margin:0 0 16px;}
+.meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:20px 0 28px;}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;}
+.card .num{font-size:1.55rem;font-weight:700;color:var(--accent);}
+.card .lbl{font-size:0.86rem;color:var(--muted);}
+.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:860px;table-layout:auto;}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line);}
+tr:last-child td{border-bottom:none;}
+th{background:var(--accent-soft);font-weight:600;font-size:13px;}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.86em;color:var(--ink);background:var(--code-bg);padding:2px 5px;border-radius:4px;white-space:nowrap;}
+td.stmt-cell{min-width:220px;max-width:310px;}
+td.path-cell{min-width:190px;max-width:300px;}
+td.path-cell code{white-space:normal;overflow-wrap:break-word;display:inline-block;margin-bottom:2px;line-height:1.35;}
+td.path-cell code.sel-tok{white-space:nowrap;font-size:0.80em;}
+.sha-details{margin-top:3px;}
+.sha{color:var(--muted);font-size:0.84em;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;cursor:pointer;display:inline-block;}
+.sha-full{display:block;margin-top:2px;font-size:0.78em;word-break:break-all;white-space:normal !important;}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;}
+.badge.ok{background:var(--ok-bg);color:var(--ok);}
+.badge.warn{background:var(--warn-bg);color:var(--warn);}
+.dag-wrap{margin:14px 0;padding:18px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.dag-wrap svg{width:auto !important;max-width:min(100%,860px) !important;max-height:280px;height:auto !important;display:block;margin:0 auto;}
+@media (max-width:720px){.dag-wrap svg{min-width:600px;max-width:none !important;max-height:none;}}
+figcaption{margin-top:10px;font-size:13px;color:var(--muted);text-align:center;}
+footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);}
+@media (max-width:640px){.wrap{padding:16px 14px 48px;}table{font-size:13px;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav><a href="../">← Aim benchmark</a><a href="https://lennertvhoy.github.io/Lenny_Guides/interactive/">Interactive Labs</a><a href="https://lennertvhoy.github.io/">Hub</a></nav>
+  <header>
+    <h1>wayland-raw-accel — Reference &amp; Provenance</h1>
+    <p class="lead">wayland-raw-accel is a Linux mouse acceleration proxy for Wayland paired with a browser-based 3D aim curve benchmark.</p>
+    <p class="lead">This is a <strong>Tier-1 Reference</strong> page — meaning it is generated automatically from source files and YAML records with zero AI-written prose. Use it to check three things: <strong>what to read first</strong> (the prerequisite graph below), <strong>where each documented claim comes from</strong> (source file, field or code symbol, and SHA-256 fingerprint hash; tap or click any abbreviated hash to reveal the full value), and <strong>whether a claim is outdated</strong> (status <code>fresh</code> matches the current file; any other status flags drift). Content is grouped into the four <strong>Di&aacute;taxis</strong> documentation modes: <em>tutorial</em> (guided practice), <em>howto</em> (task steps), <em>reference</em> (lookup tables like this page), and <em>explanation</em> (concepts and reasons). Short design decision records (micro-ADRs) record why key choices were made.</p>
+  </header>
+
+  <section class="meta-grid" aria-label="Reference summary">
+    <div class="card"><div class="num">2</div><div class="lbl">Verified claims</div></div>
+    <div class="card"><div class="num">2</div><div class="lbl">General (teaching-safe)</div></div>
+    <div class="card"><div class="num">2</div><div class="lbl">Concept nodes</div></div>
+    <div class="card"><div class="num">1</div><div class="lbl">Micro-ADRs</div></div>
+    <div class="card"><div class="num">0</div><div class="lbl">Stale claims</div></div>
+  </section>
+
+  
+<section id="concept-dag">
+  <h2>Concept prerequisite order</h2>
+  <p class="lead">Generated deterministically from <code>concepts/*.yaml</code> with Graphviz <code>dot</code>. Arrows point from prerequisite to dependent concept.</p>
+  <figure class="dag-wrap">
+    <!-- Generated by graphviz version 16.1.2 (0)
+ -->
+<!-- Title: ConceptDAG Pages: 1 -->
+<svg role="img"
+ viewBox="0.00 0.00 377.00 96.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 78.03)">
+<title>ConceptDAG</title>
+<!-- wa&#45;lab -->
+<g id="node1" class="node">
+<title>wa&#45;lab</title>
+<g id="a_node1"><a xlink:title="Compare linear and accelerated mouse response directly in the browser.">
+<path fill="#fef3c7" stroke="#b45309" stroke-width="1.4" d="M152.67,-52.91C152.67,-52.91 12,-52.91 12,-52.91 6,-52.91 0,-46.91 0,-40.91 0,-40.91 0,-19.12 0,-19.12 0,-13.12 6,-7.12 12,-7.12 12,-7.12 152.67,-7.12 152.67,-7.12 158.67,-7.12 164.67,-13.12 164.67,-19.12 164.67,-19.12 164.67,-40.91 164.67,-40.91 164.67,-46.91 158.67,-52.91 152.67,-52.91"/>
+<text xml:space="preserve" text-anchor="middle" x="82.34" y="-32.87" font-family="Inter,system-ui,sans-serif" font-size="12.00" fill="#1e293b">3D Aim Curve Benchmark</text>
+<text xml:space="preserve" text-anchor="middle" x="82.34" y="-18.62" font-family="Inter,system-ui,sans-serif" font-size="12.00" fill="#1e293b">[tutorial]</text>
+</a>
+</g>
+</g>
+<!-- wa&#45;reference -->
+<g id="node2" class="node">
+<title>wa&#45;reference</title>
+<g id="a_node2"><a xlink:title="Inspect selector&#45;bound config defaults and Makefile targets.">
+<path fill="#f1f5f9" stroke="#64748b" stroke-width="1.4" d="M329.09,-60.03C329.09,-60.03 226.67,-60.03 226.67,-60.03 220.67,-60.03 214.67,-54.03 214.67,-48.03 214.67,-48.03 214.67,-12 214.67,-12 214.67,-6 220.67,0 226.67,0 226.67,0 329.09,0 329.09,0 335.09,0 341.09,-6 341.09,-12 341.09,-12 341.09,-48.03 341.09,-48.03 341.09,-54.03 335.09,-60.03 329.09,-60.03"/>
+<text xml:space="preserve" text-anchor="middle" x="277.88" y="-39.99" font-family="Inter,system-ui,sans-serif" font-size="12.00" fill="#1e293b">Tier&#45;1 Reference &amp;</text>
+<text xml:space="preserve" text-anchor="middle" x="277.88" y="-25.74" font-family="Inter,system-ui,sans-serif" font-size="12.00" fill="#1e293b">Provenance</text>
+<text xml:space="preserve" text-anchor="middle" x="277.88" y="-11.49" font-family="Inter,system-ui,sans-serif" font-size="12.00" fill="#1e293b">[reference]</text>
+</a>
+</g>
+</g>
+<!-- wa&#45;lab&#45;&gt;wa&#45;reference -->
+<g id="edge1" class="edge">
+<title>wa&#45;lab&#45;&gt;wa&#45;reference</title>
+<path fill="none" stroke="#64748b" stroke-width="1.3" d="M165.13,-30.02C178.21,-30.02 191.65,-30.02 204.49,-30.02"/>
+<polygon fill="#64748b" stroke="#64748b" stroke-width="1.3" points="204.2,-32.82 212.2,-30.02 204.2,-27.22 204.2,-32.82"/>
+</g>
+</g>
+</svg>
+    <figcaption>Inlined SVG (never <code>&lt;img&gt;</code>) checked against desktop 11&nbsp;px and mobile 10&nbsp;px font floors.</figcaption>
+  </figure>
+</section>
+
+
+  <section id="concepts">
+    <h2>Concept inventory (Di&aacute;taxis modes)</h2>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>ID</th><th>Title</th><th>Quadrant</th><th>Prerequisites</th><th>Bound claims</th><th>Learning objective</th></tr></thead>
+      <tbody><tr><td><code>wa-lab</code></td><td><a href="../">3D Aim Curve Benchmark</a></td><td><code>tutorial</code></td><td>&mdash;</td><td><code>clm-wa-001</code></td><td>Compare linear and accelerated mouse response directly in the browser.</td></tr><tr><td><code>wa-reference</code></td><td><a href="./">Tier-1 Reference &amp; Provenance</a></td><td><code>reference</code></td><td><code>wa-lab</code></td><td><code>clm-wa-001</code>, <code>clm-wa-002</code></td><td>Inspect selector-bound config defaults and Makefile targets.</td></tr></tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="claims">
+    <h2>Claim provenance table</h2>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>Claim ID</th><th>Statement</th><th>Kind</th><th>Scope</th><th>Status</th><th>Source selector &amp; hash</th><th>ADR</th></tr></thead>
+      <tbody><tr><td><code>clm-wa-001</code></td><td class="stmt-cell">Default acceleration parameters live in config.default independently of the browser benchmark page.</td><td><code>fact</code></td><td><code>general</code></td><td><span class="badge ok">fresh</span></td><td class="path-cell"><code>config.default</code><br><code class="sel-tok">*</code><details class="sha-details"><summary class="sha">sha:aeda26d7ed</summary><code class="sha-full">aeda26d7edea491b5084c79c9b30d50c41b0b7bf7565c1134a38a66d063dc785</code></details></td><td class="path-cell"><code>docs/adr/0001-deterministic-config-reference.yaml</code></td></tr><tr><td><code>clm-wa-002</code></td><td class="stmt-cell">Build and test targets are defined in Makefile and decoupled from the static GitHub Pages documentation.</td><td><code>fact</code></td><td><code>general</code></td><td><span class="badge ok">fresh</span></td><td class="path-cell"><code>Makefile</code><br><code class="sel-tok">^[a-zA-Z0-9_-]+:</code><details class="sha-details"><summary class="sha">sha:d167d6356c</summary><code class="sha-full">d167d6356cd0f5f4c39191adb292090fa40bb924d50e4488359c9f07663f63a4</code></details></td><td class="path-cell"><code>docs/adr/0001-deterministic-config-reference.yaml</code></td></tr></tbody>
+    </table>
+    </div>
+  </section>
+
+  
+<section id="adrs">
+  <h2>Recorded design decisions (micro-ADRs)</h2>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>ID</th><th>Decision</th><th>Rejected alternative</th><th>Failure prevented</th><th>Transferable</th></tr></thead>
+    <tbody><tr><td><code>0001-deterministic-config-reference</code></td><td>Extract mouse-curve defaults and build rules into a deterministic Tier-1 Reference separate from the browser benchmark lab.</td><td>Duplicating default constants by hand inside the interactive benchmark HTML.</td><td>Drift between shipped defaults and benchmark documentation.</td><td><code>true</code></td></tr></tbody>
+  </table>
+  </div>
+</section>
+
+
+  <footer>
+    Built deterministically (automatically generated reference, zero AI prose) on 2027-01-01 02:33 UTC.
+    Machine-readable export (including full SHA-256 hashes): <a href="reference.json"><code>reference.json</code></a>.
+    Di&aacute;taxis mode: <code>reference</code>.
+  </footer>
+</div>
+</body>
+</html>

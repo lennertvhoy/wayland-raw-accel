@@ -1,0 +1,12 @@
+id: clm-wa-002
+statement: Build and test targets are defined in Makefile and decoupled from the static
+  GitHub Pages documentation.
+kind: fact
+transferability: general
+reliability: ast_verified
+source_refs:
+- path: Makefile
+  selector: '^[a-zA-Z0-9_-]+:'
+  sha256: d167d6356cd0f5f4c39191adb292090fa40bb924d50e4488359c9f07663f63a4
+last_verified: '2027-01-01'
+adr_ref: docs/adr/0001-deterministic-config-reference.yaml

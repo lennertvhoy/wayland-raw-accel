@@ -1,0 +1,3 @@
+It is worth noting that security is a very important consideration when working with modern AI systems. In this comprehensive section, we will explore the foundational tenet of how tool isolation works and perhaps why you might consider thinking about it.
+
+First, you can think of the diagram above, which shows a box labeled Agent connected by an arrow to a box labeled Tool, which is then connected by another arrow to a box labeled Filesystem. As you might expect, keeping things separate is generally speaking a good best practice that simply put improves reliability and creates a huge superpower for your workflow.

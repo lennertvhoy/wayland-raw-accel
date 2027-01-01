@@ -1,0 +1,24 @@
+id: wa-lab
+title: 3D Aim Curve Benchmark
+quadrant: tutorial
+audience: cold_student
+prerequisites: []
+canonical_terms:
+- term: sensitivity curve
+  aliases_banned:
+  - aim hack
+claim_ids: &id001
+- clm-wa-001
+learning_objective: Compare linear and accelerated mouse response directly in the
+  browser.
+page_path: ../
+visual_plan:
+  engine: graphviz
+  purpose: Show 3D Aim Curve Benchmark
+  must_represent_claims: *id001
+assessment_probes:
+- q: What role does 3D Aim Curve Benchmark serve in this site?
+  expected_concept_edge:
+  - wa_lab
+  - supports
+  - cold_reader

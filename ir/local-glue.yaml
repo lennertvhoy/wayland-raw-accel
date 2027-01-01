@@ -1,0 +1,27 @@
+# Ephemeral local-glue redaction manifest (Stage 1).
+# Maps workstation-specific paths, hostnames, and aliases to textbook placeholders
+# before any claim enters Tier-2 synthesis.
+replacements:
+  "/home/ff/machine-state": "/srv/workstation-state"
+  "/home/ff/Projects": "/srv/projects"
+  "/home/ff": "/srv/agent-home"
+  "ff-omarchy": "workstation-01"
+  "192.168.0.236": "192.0.2.10"
+  "100.112.171.42": "198.51.100.42"
+denylist_regex:
+  - "/home/ff(?:/|$)"
+  - "\\bff-omarchy\\b"
+  - "\\b192\\.168\\.\\d+\\.\\d+\\b"
+  - "\\b100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.\\d+\\.\\d+\\b"
+  - "\\.ts\\.net\\b"
+  - "\\bHEADLESS-\\d+\\b"
+private_tools:
+  - "herdr"
+  - "ms-brief"
+  - "ms-search"
+  - "game-yield"
+  - "workpilot"
+  - "archmap"
+  - "ff-update-guard"
+  - "oomd-watch"
+  - "imggen"
