@@ -1,12 +1,13 @@
 id: clm-wa-001
-statement: Default acceleration parameters live in config.default independently of
-  the browser benchmark page.
+statement: The Linux tool’s example configuration starts with a multiplier of 1 and caps the classic curve at 1.5
+  times the base sensitivity.
 kind: fact
 transferability: general
-reliability: ast_verified
+reliability: manual_note
 source_refs:
 - path: config.default
-  selector: '*'
-  sha256: aeda26d7edea491b5084c79c9b30d50c41b0b7bf7565c1134a38a66d063dc785
+  selector: ^(curve|base|cap|offset_cm_s|ramp_cm_s) *=
+  sha256: bd72c48451672cd1000b359af3d11d03139dd709cd507876f8e7932504cc2ad0
+  selection: The starting sensitivity, the speed at which acceleration starts, how fast it rises and its upper limit.
 last_verified: '2027-01-01'
 adr_ref: docs/adr/0001-deterministic-config-reference.yaml

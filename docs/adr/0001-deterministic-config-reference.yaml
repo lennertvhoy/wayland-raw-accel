@@ -1,10 +1,8 @@
 id: 0001-deterministic-config-reference
 date: '2027-01-01'
-decision: Extract mouse-curve defaults and build rules into a deterministic Tier-1
-  Reference separate from the browser benchmark lab.
-rejected_alternative: Duplicating default constants by hand inside the interactive
-  benchmark HTML.
-failure_prevented: Drift between shipped defaults and benchmark documentation.
+decision: The browser models a change in sensitivity without changing your computer’s mouse settings.
+rejected_alternative: Installing the Linux mouse tool would change how the pointer moves outside the example.
+failure_prevented: You can explore the effect first, then decide whether to try the separate Linux tool.
 transferable: true
 affects_claims:
 - clm-wa-001

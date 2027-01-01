@@ -1,18 +1,20 @@
 version: 1
 reader_contract:
-  level: "Adult IT student fluent in Linux CLI and HTTP; zero knowledge of author workstation."
-  register: "Direct, technical, mechanism-first; explain failure modes before mechanisms."
+  level: "A first-time visitor may teach, study or build software. Name any knowledge or tools the task actually needs."
+  register: "Plain, precise, and personal. Give the reader a decision they can make and a way to check it."
 hard_constraints_max_3:
-  - "Lead thesis/gateway chapters with the real human stake and sharpest concrete contrast—never dry textbook filler or internal template trivia—so readers want to endure the technical sections."
-  - "Define every domain term on first use and keep personal/internal template experiments inside collapsed worked-example blocks after the idea lands."
-  - "Pull readers from hub/hero openings toward the core gateway chapter; end with clear checks and zero ungrounded hype."
+  - "Open with the choice or consequence the reader cares about. Put the particular experiment where it can illuminate that choice."
+  - "Define unfamiliar terms in context. Distinguish what the evidence shows from what remains unknown."
+  - "Give each link a reason to follow it. In a practical guide, show what the reader decides, tries and checks before introducing optional tools."
 anchors:
   golden_exemplars:
+    - path: "exemplars/good-gateway-hook.md"
+      demonstrates: "An instantly familiar contrast leads to the human choice behind the guide."
     - path: "exemplars/good-mechanism-section.md"
-      demonstrates: "Failure hook -> invariant -> diagram handoff -> caveat."
+      demonstrates: "A request, a concrete check and the limit of the evidence."
   anti_exemplars:
     - path: "exemplars/ai-committee-slop.md"
-      demonstrates: "Meta-preamble, hedged transitions, repeating the diagram verbatim."
+      demonstrates: "Generic claims that leave a reader with no decision or test."
 deterministic_hooks_do_not_prompt:
   - banned_aliases_check
   - hedge_phrase_ratio

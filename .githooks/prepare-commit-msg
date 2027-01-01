@@ -1,23 +1,10 @@
 #!/usr/bin/env bash
 # Non-blocking source-time capture hook (Stage 0).
-# Warns when public-boundary files change without Doc-Intent:/Doc-Scope: trailers.
-# Never blocks WIP commits.
-set -euo pipefail
-
-MSG_FILE="${1:-}"
-[[ -n "$MSG_FILE" && -f "$MSG_FILE" ]] || exit 0
-
-STAGED="$(git diff --cached --name-only 2>/dev/null || true)"
-[[ -n "$STAGED" ]] || exit 0
-
-if echo "$STAGED" | grep -qE '^(systemd/|udev/|config\.|docs/|ir/|claims/|concepts/|scripts/|mkdocs\.yml|public-index\.json|navigation\.json|STATE\.yaml)'; then
-  if ! grep -qiE '^\s*(Doc-Intent|Doc-Scope):' "$MSG_FILE"; then
-    cat <<'EOF' >> "$MSG_FILE"
-
-# Optional pedagogical-compiler trailers (public-boundary files changed):
-# Doc-Intent: <one-sentence why this change matters>
-# Doc-Scope: general | local-glue | skip
-EOF
+# Do not append comments to a -m message. Git may publish them verbatim.
+[[ -f "${1:-}" && "${2:-}" != merge && "${2:-}" != squash ]] || exit 0
+if git diff --cached --name-only --no-renames | grep -Eq '(^|/)(ir|docs|scripts|systemd|udev)/|\.(html|md|css|service|timer)$|^(mkdocs\.yml|public-index\.json|navigation\.json|config\.default|Makefile|STATE\.yaml)$'; then
+  if ! grep -qiE '^[[:space:]]*Doc-(Intent|Scope):[[:space:]]*[^[:space:]]' "$1"; then
+    printf '%s\n' 'Optional commit trailers: Doc-Intent: why this changed, Doc-Scope: general | local-glue | skip.' >&2
   fi
 fi
 exit 0

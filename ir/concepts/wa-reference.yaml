@@ -1,25 +1,26 @@
 id: wa-reference
-title: Tier-1 Reference & Provenance
+title: Find the default settings
 quadrant: reference
-audience: cold_student
+audience: first_time_reader
 prerequisites:
 - wa-lab
 canonical_terms:
-- term: default config
-  aliases_banned:
-  - magic values
-claim_ids: &id001
+- term: default multiplier
+  aliases_banned: []
+claim_ids:
 - clm-wa-001
 - clm-wa-002
-learning_objective: Inspect selector-bound config defaults and Makefile targets.
+learning_objective: Look up the starting multiplier and the cap on how far it can rise.
 page_path: ./
 visual_plan:
   engine: graphviz
-  purpose: Show Tier-1 Reference & Provenance
-  must_represent_claims: *id001
+  purpose: Show which reading prepares you for this topic.
+  must_represent_claims:
+  - clm-wa-001
+  - clm-wa-002
 assessment_probes:
-- q: What role does Tier-1 Reference & Provenance serve in this site?
+- q: How high does the default multiplier go?
   expected_concept_edge:
-  - wa_reference
-  - supports
-  - cold_reader
+  - classic_curve
+  - caps_at
+  - 1_5_times_base

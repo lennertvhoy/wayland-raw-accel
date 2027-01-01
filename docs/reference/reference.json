@@ -1,10 +1,8 @@
 {
-  "schema": "pedc-tier1-reference/v1",
-  "site_title": "wayland-raw-accel",
-  "built_at_utc": "2027-01-01 02:58 UTC",
+  "schema": "pedc-tier1-reference/v2",
+  "site_title": "Mouse acceleration test",
   "quadrant": "reference",
   "tier": 1,
-  "llm_prose": false,
   "counts": {
     "claims": 2,
     "general_claims": 2,
@@ -18,20 +16,21 @@
     "wa-lab",
     "wa-reference"
   ],
-  "dag_cycles": [],
-  "missing_prerequisites": [],
   "claims": [
     {
       "id": "clm-wa-001",
-      "statement": "Default acceleration parameters live in config.default independently of the browser benchmark page.",
+      "statement": "The Linux tool’s example configuration starts with a multiplier of 1 and caps the classic curve at 1.5 times the base sensitivity.",
       "kind": "fact",
       "transferability": "general",
-      "reliability": "ast_verified",
+      "reliability": "manual_note",
       "source_refs": [
         {
           "path": "config.default",
-          "selector": "*",
-          "sha256": "aeda26d7edea491b5084c79c9b30d50c41b0b7bf7565c1134a38a66d063dc785"
+          "selector": "^(curve|base|cap|offset_cm_s|ramp_cm_s) *=",
+          "sha256": "bd72c48451672cd1000b359af3d11d03139dd709cd507876f8e7932504cc2ad0",
+          "selection": "The starting sensitivity, the speed at which acceleration starts, how fast it rises and its upper limit.",
+          "observed_sha256": "bd72c48451672cd1000b359af3d11d03139dd709cd507876f8e7932504cc2ad0",
+          "href": "https://github.com/lennertvhoy/wayland-raw-accel/blob/main/config.default"
         }
       ],
       "adr_ref": "docs/adr/0001-deterministic-config-reference.yaml",
@@ -40,15 +39,18 @@
     },
     {
       "id": "clm-wa-002",
-      "statement": "Build and test targets are defined in Makefile and decoupled from the static GitHub Pages documentation.",
+      "statement": "The Linux tool has separate build and test commands. Neither is needed to try the browser version.",
       "kind": "fact",
       "transferability": "general",
-      "reliability": "ast_verified",
+      "reliability": "manual_note",
       "source_refs": [
         {
           "path": "Makefile",
-          "selector": "^[a-zA-Z0-9_-]+:",
-          "sha256": "d167d6356cd0f5f4c39191adb292090fa40bb924d50e4488359c9f07663f63a4"
+          "selector": "^(build|test|test-c):",
+          "sha256": "78a5e42761d7affea101529671b038b477e7d17a4f98c81cdbc0f6d3fca43cd2",
+          "selection": "The build command and the two test targets.",
+          "observed_sha256": "78a5e42761d7affea101529671b038b477e7d17a4f98c81cdbc0f6d3fca43cd2",
+          "href": "https://github.com/lennertvhoy/wayland-raw-accel/blob/main/Makefile"
         }
       ],
       "adr_ref": "docs/adr/0001-deterministic-config-reference.yaml",
@@ -59,12 +61,55 @@
   "adrs": [
     {
       "id": "0001-deterministic-config-reference",
-      "decision": "Extract mouse-curve defaults and build rules into a deterministic Tier-1 Reference separate from the browser benchmark lab.",
-      "rejected_alternative": "Duplicating default constants by hand inside the interactive benchmark HTML.",
-      "failure_prevented": "Drift between shipped defaults and benchmark documentation.",
+      "decision": "The browser models a change in sensitivity without changing your computer’s mouse settings.",
+      "rejected_alternative": "Installing the Linux mouse tool would change how the pointer moves outside the example.",
+      "failure_prevented": "You can explore the effect first, then decide whether to try the separate Linux tool.",
       "transferable": true,
-      "date": "2027-01-01"
+      "date": "2027-01-01",
+      "affects_claims": [
+        "clm-wa-001",
+        "clm-wa-002"
+      ]
     }
   ],
-  "taste_constraints_count": 3
+  "fingerprints": {
+    "claims": {
+      "clm-wa-001": "65cbd4712b5c243a617fb41282efdeb8119f5060dec8bc99d67ccf989c41139a",
+      "clm-wa-002": "74580b1a65a4de69d30cabbe190f929bb429340072f52dedfdc69824ca4e8494"
+    },
+    "concepts": {
+      "wa-lab": "6c9f816c111030decaa1149510f9fcbb01389700f153ff883f7caf1935df34c6",
+      "wa-reference": "aca27962bcb469012914678a0474908300d4617e7377a1560fa201568edec285"
+    },
+    "adrs": {
+      "0001-deterministic-config-reference": "17b059306cbee738191c74dd5d1203db71cf81dd8e9474e7a5f095b92a1fdd50"
+    }
+  },
+  "topics": [
+    {
+      "id": "wa-lab",
+      "title": "Compare two settings",
+      "objective": "A keeps sensitivity fixed. B lets a quick swipe turn you farther. Try both with the same starting conditions.",
+      "link": "../",
+      "mode": "tutorial",
+      "prerequisites": [],
+      "claim_ids": [
+        "clm-wa-001"
+      ]
+    },
+    {
+      "id": "wa-reference",
+      "title": "Find the default settings",
+      "objective": "Look up the starting multiplier and the cap on how far it can rise.",
+      "link": "index.html#claims",
+      "mode": "reference",
+      "prerequisites": [
+        "wa-lab"
+      ],
+      "claim_ids": [
+        "clm-wa-001",
+        "clm-wa-002"
+      ]
+    }
+  ]
 }

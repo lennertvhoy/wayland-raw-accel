@@ -1,24 +1,26 @@
 id: wa-lab
-title: 3D Aim Curve Benchmark
+title: Compare two settings
 quadrant: tutorial
-audience: cold_student
+audience: first_time_reader
 prerequisites: []
 canonical_terms:
-- term: sensitivity curve
-  aliases_banned:
-  - aim hack
-claim_ids: &id001
+- term: mouse acceleration
+  aliases_banned: []
+- term: cap
+  aliases_banned: []
+claim_ids:
 - clm-wa-001
-learning_objective: Compare linear and accelerated mouse response directly in the
-  browser.
+learning_objective: A keeps sensitivity fixed. B lets a quick swipe turn you farther. Try both with the same starting
+  conditions.
 page_path: ../
 visual_plan:
   engine: graphviz
-  purpose: Show 3D Aim Curve Benchmark
-  must_represent_claims: *id001
+  purpose: Show which reading prepares you for this topic.
+  must_represent_claims:
+  - clm-wa-001
 assessment_probes:
-- q: What role does 3D Aim Curve Benchmark serve in this site?
+- q: What changes between A and B?
   expected_concept_edge:
-  - wa_lab
-  - supports
-  - cold_reader
+  - setting_b
+  - increases_turn_with
+  - swipe_speed

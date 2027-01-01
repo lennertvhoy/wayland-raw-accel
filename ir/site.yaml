@@ -1,0 +1,12 @@
+title: Mouse acceleration test
+summary: Does moving the mouse faster help you stay on target? Compare two settings in a desktop browser with a mouse
+  and keyboard. On a phone, you can explore the curve. No installation needed.
+out: docs/reference
+home: ../
+back_label: ← Aim test
+palette: pastel
+nav:
+  More labs: https://lennertvhoy.github.io/Lenny_Guides/interactive/
+  Home: https://lennertvhoy.github.io/
+canonical_url: https://lennertvhoy.github.io/wayland-raw-accel/reference/
+source_base: https://github.com/lennertvhoy/wayland-raw-accel/blob/main/

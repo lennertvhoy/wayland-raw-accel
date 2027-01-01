@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Keep draft commits available. A failed or stale build remains visible in the release check.
+[[ -f ir/site.yaml ]] || exit 0
+if command -v pedagogical-compiler >/dev/null 2>&1; then
+  if ! pedagogical-compiler sync --staged; then
+    printf '%s\n' 'Reference needs attention. Check the reported sources before release.' >&2
+  fi
+else
+  printf '%s\n' 'Reference refresh unavailable. Install pedagogical-compiler to rebuild locally.' >&2
+fi
+exit 0

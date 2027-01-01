@@ -1,7 +1,7 @@
-When an automated tool shares a process with the web server, a single prompt injection can read any credential file the server can touch. Telling the model "never read secret files" fails because the rule lives inside the same context window an attacker controls.
+If I ask an assistant to shorten a report, how will I know it kept the one sentence people need before they act?
 
-Move the boundary to the operating system instead. Run each tool server as its own isolated service account with a read-only root filesystem and only the workspace directory mounted writable. The OS kernel enforces that rule outside the model's context, regardless of which model runs.
+Take the instruction “Send the form by Friday unless you already sent it last week.” A shorter draft can preserve the deadline and still send half the room back to fill in the same form twice.
 
-In the accompanying diagram, follow the request arrow from the prompt into the service unit: the read attempt stops at the kernel mount boundary before reaching host secrets.
+Try the instructions from two seats. You sent the form last week. I haven’t sent it yet. Can each of us tell what to do on Friday?
 
-Caveat: process isolation stops unauthorized file access on the host, not bad logic inside files the service legitimately owns.
+That checks one decision. If the form also needs a signature, we still have to check who signs it.

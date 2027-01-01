@@ -1,0 +1,3 @@
+In 1997, Deep Blue beat Garry Kasparov. By 2025, chess engines crushed every human player alive — and Chess.com still reached 200 million registered members. The game did not lose its point when the machine got stronger. Choosing what to risk when the clock is running was always the point.
+
+Working with AI coding agents puts you in the same spot. You can now ask for a working program in the time you used to spend explaining one function. The keyboard work is shrinking fast; what does not shrink is deciding what deserves to exist, spotting a confident bluff, and owning the consequences when it ships — the human job I call Layer 9.
