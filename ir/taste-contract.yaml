@@ -3,9 +3,9 @@ reader_contract:
   level: "Adult IT student fluent in Linux CLI and HTTP; zero knowledge of author workstation."
   register: "Direct, technical, mechanism-first; explain failure modes before mechanisms."
 hard_constraints_max_3:
-  - "Define every domain term on first use or link its prerequisite concept."
-  - "Never open a chapter or abstract section with internal template/project anecdotes; state the universal principle first and put personal experiments in a collapsed worked-example block."
-  - "Open each section with the concrete failure or question the mechanism resolves."
+  - "Lead thesis/gateway chapters with the real human stake and sharpest concrete contrast—never dry textbook filler or internal template trivia—so readers want to endure the technical sections."
+  - "Define every domain term on first use and keep personal/internal template experiments inside collapsed worked-example blocks after the idea lands."
+  - "Pull readers from hub/hero openings toward the core gateway chapter; end with clear checks and zero ungrounded hype."
 anchors:
   golden_exemplars:
     - path: "exemplars/good-mechanism-section.md"
