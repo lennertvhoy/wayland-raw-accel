@@ -390,7 +390,7 @@
         <h2 class="audio-guide-title">Optional audio guide <span class="audio-guide-badge">3:02 &middot; 3 chapters</span></h2>
         <span class="audio-guide-meta" id="audioResumeNote">Spoken overview &middot; English</span>
       </div>
-      <p><strong>Try a pair before listening.</strong> Use Close Tracking on one seed for A and B. If B feels worse, check the timing of both rounds before changing the cap.</p>
+      <p><strong>Try a pair before listening.</strong> Use Close Tracking on one seed for A and B. If B feels worse, check the frame timing of both rounds before lowering the acceleration cap (the maximum speed boost for fast swipes).</p>
       <p><strong>Corrections at 0:00 and 2:02.</strong> Pointer Lock alone does not guarantee raw movement. The recording calls horizontal crossings “overshoots”. A seed repeats the starting conditions, but frame timing and player actions can alter the path. A moving target can pass a still crosshair. Alternating helps balance practice, and timing can flag stutter, but neither proves why a score changed.</p>
       <audio id="audioGuideEl" controls preload="none" src="assets/wayland-raw-accel-audio.mp3">
         Your browser does not support HTML audio playback.
@@ -401,11 +401,11 @@
         <button type="button" class="audio-btn" id="audioSpeedBtn">Speed: 1x</button>
       </div>
       <div class="audio-chapters" role="group" aria-label="Audio chapters">
-        <button type="button" class="audio-ch-btn active" data-start="0"><span class="audio-ch-time">0:00</span>Why Wayland games ignore compositor curves</button>
-        <button type="button" class="audio-ch-btn" data-start="40.92"><span class="audio-ch-time">0:41</span>Safe evdev to uinput proxy &amp; uaccess security</button>
+        <button type="button" class="audio-ch-btn active" data-start="0"><span class="audio-ch-time">0:00</span>Linux: why games ignore desktop mouse speed settings</button>
+        <button type="button" class="audio-ch-btn" data-start="40.92"><span class="audio-ch-time">0:41</span>Linux: restricting which programs can read or move the mouse</button>
         <button type="button" class="audio-ch-btn" data-start="122.39"><span class="audio-ch-time">2:02</span>How to interpret your A/B benchmark scores</button>
       </div>
-      <p>Suppose B spends less time on target and its p99 frame time (the slow end of the range) is 70 milliseconds, against 18 for A. Would you lower the cap? Repeat both runs with steadier timing, starting with B. A single poor run cannot settle the comparison.</p>
+      <p>Suppose B spends less time on target and its p99 frame time (the slow end of the range) is 70 milliseconds, against 18 for A. Would you lower the maximum speed boost (cap)? Repeat both runs with steadier timing, starting with B. A single poor run cannot settle the comparison.</p>
       <details class="audio-transcript">
         <summary>
           <span>Full Spoken Transcript</span>
