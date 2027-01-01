@@ -4,7 +4,7 @@ reader_contract:
   register: "Direct, technical, mechanism-first; explain failure modes before mechanisms."
 hard_constraints_max_3:
   - "Define every domain term on first use or link its prerequisite concept."
-  - "Exclude local hostnames, personal tool names, and ungrounded rationale."
+  - "Never open a chapter or abstract section with internal template/project anecdotes; state the universal principle first and put personal experiments in a collapsed worked-example block."
   - "Open each section with the concrete failure or question the mechanism resolves."
 anchors:
   golden_exemplars:
